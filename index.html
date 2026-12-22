@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Sonner mes balises</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0c1a3a);--ink:light-dark(#111a30,#eef3ff);--soft:light-dark(#e6eefc,#182b5a);--blue:#1b4fc4;--sky:#5cc3e8;--err:light-dark(#b3141d,#ff9c9c)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,Roboto,sans-serif}
+header{background:var(--blue);color:#fff;padding:28px 16px 32px}
+header>*,main{max-width:640px;margin-inline:auto}
+h1{font-size:34px;line-height:1.05;margin:0 0 8px}
+header p{margin:0 auto 20px}
+main{padding:20px 16px 48px}
+button{font:600 16px system-ui,Roboto,sans-serif;min-height:48px;padding:10px 18px;border:0;border-radius:12px;background:var(--soft);color:var(--ink);cursor:pointer}
+button:disabled{opacity:.45;cursor:default}
+button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid var(--sky);outline-offset:2px}
+header button{background:#fff;color:#12357f;width:100%}
+header .alt{background:none;color:#fff;text-decoration:underline;margin-top:4px}
+#msg{font-weight:600;margin:0 0 16px}#msg.err{color:var(--err)}#msg:empty{display:none}
+article{background:var(--soft);border-radius:20px;padding:18px;margin-bottom:16px}
+article input{font:700 22px system-ui,Roboto,sans-serif;width:100%;border:0;border-bottom:2px solid var(--sky);background:none;color:inherit;padding:4px 0}
+article p{margin:8px 0 14px}
+.ring{width:100%;min-height:88px;font-size:24px;background:var(--blue);color:#fff;border-radius:16px}
+.on .ring{background:#111a30;box-shadow:0 0 0 4px var(--sky)}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
+.row button{background:var(--bg)}
+summary{min-height:44px;padding:10px 0;font-weight:600;cursor:pointer}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;background:var(--soft);padding:12px;border-radius:12px;max-height:50vh;overflow:auto}
+</style>
+</head>
+<body>
+<header>
+<h1>Sonner mes balises</h1>
+<p>Restez à moins de quelques mètres de la balise, Bluetooth activé.</p>
+<button id="add">Connecter une balise Bluebee</button>
+<button id="any" class="alt">Balise absente ? Afficher tous les appareils</button>
+</header>
+<main>
+<p id="msg" role="status"></p>
+<div id="list"></div>
+<details id="diag"><summary>Journal technique</summary>
+<button id="copy">Copier le journal</button>
+<pre id="log"></pre></details>
+</main>
+<script>
+{
+const $ = id => document.getElementById(id);
+const IMMEDIATE = 0x1802, ALERT = 0x2a06, BATTERY = 0x180f, INFO = 0x180a;
+// Services lus par la page. Le service de mise à jour du firmware (f000ffc0…)
+// est volontairement absent : Chrome le bloque et il ne faut rien y écrire.
+const SERVICES = [IMMEDIATE, 0x1803, 0x1804, BATTERY, INFO, 0xffe0, 0xfff0];
+const beacons = new Map();
+const short = u => u.replace(/^0000(....)-0000-1000-8000-00805f9b34fb$/, '0x$1');
+const hex = v => [...new Uint8Array(v.buffer, v.byteOffset, v.byteLength)].map(b => b.toString(16).padStart(2, '0')).join(' ');
+const wait = ms => new Promise(r => setTimeout(r, ms));
+
+function log(t) { $('log').textContent += new Date().toLocaleTimeString('fr-FR') + '  ' + t + '\n'; }
+function say(t, err) { $('msg').textContent = t; $('msg').classList.toggle('err', !!err); if (t) log(t); }
+function explain(e) {
+  log(e.name + ' : ' + e.message);
+  if (e.name === 'NotFoundError') return 'Aucune balise choisie. Si la liste était vide, appuyez sur le bouton de la balise ou rechargez-la, puis recommencez.';
+  if (e.name === 'SecurityError') return 'Chrome interdit le Bluetooth sur cette adresse. La page doit être ouverte en HTTPS, directement dans Chrome.';
+  if (e.name === 'NetworkError') return 'La connexion a échoué. Fermez nRF Connect, rapprochez la balise et réessayez.';
+  return 'Échec : ' + e.message;
+}
+function saved(id, v) {
+  try { if (v === undefined) return localStorage.getItem('nom:' + id); localStorage.setItem('nom:' + id, v); } catch { return null; }
+}
+
+// Une seule opération Bluetooth à la fois par balise, sinon Chrome les refuse.
+function queue(b, job) { const p = b.last.then(job); b.last = p.catch(() => {}); return p; }
+
+async function open(b) {
+  b.alert = null; b.battery = null; b.info = [];
+  let server;
+  for (let i = 1; ; i++) {
+    try { server = await b.device.gatt.connect(); break; }
+    catch (e) { log('Connexion, essai ' + i + ' : ' + e.message); if (i === 3) throw e; await wait(800); }
+  }
+  for (const s of await server.getPrimaryServices()) {
+    log('Service ' + short(s.uuid));
+    let chars = [];
+    try { chars = await s.getCharacteristics(); } catch (e) { log('  illisible : ' + e.message); }
+    for (const c of chars) {
+      const p = c.properties;
+      log('  ' + short(c.uuid) + '  ' + ['read', 'write', 'writeWithoutResponse', 'notify', 'indicate'].filter(k => p[k]).join(', '));
+      try {
+        if (short(s.uuid) === '0x1802' && short(c.uuid) === '0x2a06') b.alert = c;
+        else if (short(c.uuid) === '0x2a19') b.battery = (await c.readValue()).getUint8(0);
+        else if (short(s.uuid) === '0x180a' && p.read) {
+          const v = await c.readValue(); log('    = ' + hex(v) + '  ' + new TextDecoder().decode(v).replace(/[^\x20-\x7e]/g, '.'));
+        }
+        if (short(s.uuid) === '0xffe0' && p.notify) {
+          c.addEventListener('characteristicvaluechanged', e => log(b.name + ' : signal reçu (bouton ?) ' + hex(e.target.value)));
+          await c.startNotifications(); log('    écoute du bouton activée');
+        }
+      } catch (e) { log('    ' + e.message); }
+    }
+  }
+}
+
+async function ring(b, level) {
+  await queue(b, async () => {
+    if (!b.device.gatt.connected) { say('Reconnexion à ' + b.name + '…'); await open(b); }
+    if (!b.alert) throw new Error('cette balise n’a pas de commande de sonnerie standard.');
+    const v = Uint8Array.of(level);
+    if (b.alert.properties.writeWithoutResponse) await b.alert.writeValueWithoutResponse(v);
+    else await b.alert.writeValueWithResponse(v);
+    b.level = level;
+  });
+  say(level ? 'Commande envoyée à ' + b.name + '. L’entendez-vous ?' : 'Arrêt demandé à ' + b.name + '.');
+}
+
+async function act(b, job) {
+  b.busy = true; draw(b);
+  try { await job(); } catch (e) { say(explain(e), true); }
+  b.busy = false; draw(b);
+}
+
+function draw(b) {
+  const on = b.device.gatt.connected, q = s => b.el.querySelector(s);
+  b.el.classList.toggle('on', on && b.level > 0);
+  q('p').textContent = (b.busy ? 'Patientez…' : on ? 'Connectée' : 'Déconnectée') + (b.battery == null ? '' : ' · Batterie ' + b.battery + ' %');
+  q('.ring').textContent = on && b.level > 0 ? 'Arrêter' : on ? 'Faire sonner' : 'Reconnecter et sonner';
+  for (const x of b.el.querySelectorAll('button')) x.disabled = b.busy;
+  q('.off').disabled = b.busy || !on;
+}
+
+function card(device) {
+  const b = { device, name: saved(device.id) || device.name || 'Balise', level: 0, battery: null, last: Promise.resolve() };
+  b.el = document.createElement('article');
+  b.el.innerHTML = '<input aria-label="Nom de la balise" maxlength="40"><p></p><button class="ring"></button><div class="row"><button class="soft">Sonner doucement</button><button class="off">Déconnecter</button></div>';
+  const q = s => b.el.querySelector(s);
+  q('input').value = b.name;
+  q('input').oninput = e => { b.name = e.target.value.trim() || device.name || 'Balise'; saved(device.id, b.name); };
+  q('.ring').onclick = () => act(b, () => ring(b, device.gatt.connected && b.level ? 0 : 2));
+  q('.soft').onclick = () => act(b, () => ring(b, 1));
+  q('.off').onclick = () => act(b, async () => { if (b.level) await ring(b, 0); device.gatt.disconnect(); });
+  device.addEventListener('gattserverdisconnected', () => { b.level = 0; b.alert = null; log(b.name + ' : déconnectée'); draw(b); });
+  beacons.set(device.id, b); $('list').append(b.el);
+  return b;
+}
+
+async function pick(options) {
+  say('');
+  let device;
+  try { device = await navigator.bluetooth.requestDevice({ ...options, optionalServices: SERVICES }); }
+  catch (e) { return say(explain(e), true); }
+  log('Choisie : ' + (device.name || 'sans nom'));
+  const b = beacons.get(device.id) || card(device);
+  await act(b, async () => { if (!device.gatt.connected) await queue(b, () => open(b)); say(b.alert ? b.name + ' est prête.' : b.name + ' est connectée, mais sans commande de sonnerie standard. Copiez le journal.', !b.alert); });
+}
+
+$('add').onclick = () => pick({ filters: [{ namePrefix: 'bluebee' }, { namePrefix: 'Bluebee' }, { namePrefix: 'BlueBee' }] });
+$('any').onclick = () => pick({ acceptAllDevices: true });
+$('copy').onclick = async () => { try { await navigator.clipboard.writeText($('log').textContent); $('copy').textContent = 'Journal copié'; } catch { getSelection().selectAllChildren($('log')); $('copy').textContent = 'Journal sélectionné, copiez-le'; } };
+
+log(navigator.userAgent);
+const why = !isSecureContext ? 'Ouvrez cette page en HTTPS : Chrome n’autorise pas le Bluetooth autrement.'
+  : !navigator.bluetooth ? 'Ce navigateur ne gère pas le Bluetooth. Ouvrez la page dans Chrome sur Android.'
+  : self !== top ? 'La page est affichée dans une autre page. Ouvrez-la directement dans Chrome si la connexion est refusée.' : '';
+if (why) say(why, true);
+if (!isSecureContext || !navigator.bluetooth) $('add').disabled = $('any').disabled = true;
+else navigator.bluetooth.getAvailability().then(ok => ok || say('Activez le Bluetooth du téléphone.', true));
+}
+</script>
+</body>
+</html>
