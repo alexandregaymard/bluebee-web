@@ -1,6 +1,6 @@
 #!/bin/bash
 # Installe l'application sur l'émulateur, la lance et lance une recherche.
-set -ex
+set -exE
 out=$1
 app=fr.bluebee.sonner
 adb install -r android/app/build/outputs/apk/debug/app-debug.apk
@@ -11,13 +11,21 @@ haut() { adb shell input swipe $((w/2)) $((h*3/10)) $((w/2)) $((h*9/10)) 200; sl
 adb shell am start -W -n $app/.MainActivity
 sleep 4
 adb exec-out screencap -p > "$out/accueil.png"
-tap() { # touche l'élément portant ce texte
-  adb shell uiautomator dump /sdcard/ui.xml >/dev/null
-  read -r x y < <(adb shell cat /sdcard/ui.xml | python3 -c "
+trap 'adb exec-out screencap -p > "$out/echec.png"; adb shell cat /sdcard/ui.xml > "$out/echec.xml"; adb logcat -d > "$out/logcat.txt"' ERR
+tap() { # touche l'élément portant ce texte, en attendant qu'il s'affiche
+  local point=
+  for essai in 1 2 3 4 5 6; do
+    adb shell uiautomator dump /sdcard/ui.xml >/dev/null || true
+    point=$(adb shell cat /sdcard/ui.xml | python3 -c "
 import re,sys
 m=re.search(r'text=\"'+re.escape(sys.argv[1])+r'\"[^>]*bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]',sys.stdin.read())
-a,b,c,d=map(int,m.groups());print((a+c)//2,(b+d)//2)" "$1")
-  adb shell input tap "$x" "$y"
+if m:
+    a,b,c,d=map(int,m.groups());print((a+c)//2,(b+d)//2)" "$1")
+    [ -n "$point" ] && break
+    sleep 2
+  done
+  [ -n "$point" ]
+  adb shell input tap $point
 }
 tap 'Rechercher'
 sleep 3

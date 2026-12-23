@@ -149,7 +149,7 @@ public class MainActivity extends Activity implements Beacon.Listener {
         bee.setImageResource(R.drawable.balise_blanche);
         empty.addView(bee, new LinearLayout.LayoutParams(ui.dp(120), ui.dp(120)));
         empty.addView(ui.title("Ajoutez votre première balise", 20), centered(10));
-        TextView how = ui.text("Rechargez-la, appuyez 3 secondes sur son bouton, posez-la près du téléphone, puis touchez « Rechercher ».", 15, R.color.doux);
+        TextView how = ui.text("Rechargez-la, appuyez 3 secondes sur son bouton, posez-la près du téléphone, puis touchez «\u00a0Rechercher\u00a0».", 15, R.color.doux);
         how.setGravity(Gravity.CENTER);
         empty.addView(how, centered(6));
         body.addView(empty, ui.below(16));
