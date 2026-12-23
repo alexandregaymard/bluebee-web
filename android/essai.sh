@@ -11,7 +11,7 @@ haut() { adb shell input swipe $((w/2)) $((h*3/10)) $((w/2)) $((h*9/10)) 200; sl
 adb shell am start -W -n $app/.MainActivity
 sleep 4
 adb exec-out screencap -p > "$out/accueil.png"
-trap 'adb exec-out screencap -p > "$out/echec.png"; adb shell cat /sdcard/ui.xml > "$out/echec.xml"; adb logcat -d > "$out/logcat.txt"' ERR
+trap 'adb shell dumpsys activity exit-info $app > "$out/arrets.txt"; adb exec-out screencap -p > "$out/echec.png"; adb shell cat /sdcard/ui.xml > "$out/echec.xml"; adb logcat -d > "$out/logcat.txt"' ERR
 tap() { # touche l'élément portant ce texte, en attendant qu'il s'affiche
   local point=
   for essai in 1 2 3 4 5 6; do
@@ -32,8 +32,12 @@ sleep 3
 adb exec-out screencap -p > "$out/autorisation.png"
 for p in BLUETOOTH_SCAN BLUETOOTH_CONNECT ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION; do adb shell pm grant $app android.permission.$p; done
 adb shell settings put secure location_mode 3
+# La fenêtre d'autorisation doit être partie, sinon sa fermeture ramène à l'accueil.
+adb shell input keyevent KEYCODE_BACK
+sleep 2
 adb shell am force-stop $app
-adb shell am start -W -n $app/.MainActivity
+sleep 2
+adb shell am start -W -S -n $app/.MainActivity
 sleep 2
 tap 'Rechercher'
 sleep 19
