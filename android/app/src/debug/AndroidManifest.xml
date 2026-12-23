@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Version d'essai seulement : l'émulateur n'a pas de balise, essai.sh simule donc ses signaux. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
+    <application>
+        <receiver android:name=".Essai" android:exported="true" tools:ignore="ExportedReceiver"/>
+    </application>
+</manifest>

@@ -19,7 +19,7 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/out"
           set -o pipefail
-          gradle -p android --console=plain lintDebug assembleDebug assembleRelease 2>&1 | tee "$RUNNER_TEMP/out/build.log"
+          gradle -p android --console=plain lintDebug testDebugUnitTest assembleDebug assembleRelease 2>&1 | tee "$RUNNER_TEMP/out/build.log"
           cp android/app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/out/"
           cp android/app/build/reports/lint-results-debug.txt "$RUNNER_TEMP/out/" || true
           cp "$(ls -d $ANDROID_HOME/build-tools/*/ | sort -V | tail -1)lib/apksigner.jar" "$RUNNER_TEMP/out/"

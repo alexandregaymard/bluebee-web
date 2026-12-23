@@ -5,6 +5,9 @@ out=$1
 app=fr.bluebee.sonner
 adb install -r android/app/build/outputs/apk/debug/app-debug.apk
 adb logcat -c
+read -r w h < <(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1 | tr x ' ')
+bas() { adb shell input swipe $((w/2)) $((h*8/10)) $((w/2)) $((h/10)) 200; sleep 1; }
+haut() { adb shell input swipe $((w/2)) $((h*3/10)) $((w/2)) $((h*9/10)) 200; sleep 1; }
 adb shell am start -W -n $app/.MainActivity
 sleep 4
 adb exec-out screencap -p > "$out/accueil.png"
@@ -26,9 +29,49 @@ adb shell am start -W -n $app/.MainActivity
 sleep 2
 tap 'Rechercher mes balises'
 sleep 19
+bas
 tap 'Journal technique'
 sleep 1
 adb exec-out screencap -p > "$out/recherche.png"
 adb logcat -d > "$out/logcat.txt"
 adb shell pidof $app
 ! grep -q "FATAL EXCEPTION" "$out/logcat.txt"
+
+# Surveillance, position, carte et alerte, avec une balise simulée.
+essai() { adb shell am broadcast -n $app/.Essai "$@"; }
+adb shell pm grant $app android.permission.POST_NOTIFICATIONS
+adb shell am force-stop $app
+essai --ez ajouter true
+adb emu geo fix 2.2945 48.8584
+adb shell am start -W -n $app/.MainActivity
+sleep 2
+bas; bas
+tap 'Surveillance'
+sleep 2
+adb exec-out screencap -p > "$out/surveillance.png"
+essai; sleep 3
+for i in 1 2 3 4; do adb emu geo fix 2.2945 48.8584; sleep 3; done
+essai
+adb shell input keyevent KEYCODE_HOME
+adb shell am start -W -n $app/.MainActivity
+sleep 1
+haut; haut
+adb exec-out screencap -p > "$out/position.png"
+tap 'Voir la carte'
+sleep 12
+adb exec-out screencap -p > "$out/carte.png"
+adb shell input keyevent KEYCODE_HOME
+adb shell input keyevent KEYCODE_SLEEP
+sleep 105
+adb shell dumpsys notification --noredact > "$out/notifications.txt"
+adb shell input keyevent KEYCODE_WAKEUP
+adb shell wm dismiss-keyguard
+sleep 1
+adb shell cmd statusbar expand-notifications
+sleep 2
+adb exec-out screencap -p > "$out/alerte.png"
+adb logcat -d > "$out/logcat.txt"
+adb shell run-as $app cat shared_prefs/positions.xml > "$out/positions.xml"
+! grep -q "FATAL EXCEPTION" "$out/logcat.txt"
+grep -q "48.858" "$out/positions.xml"
+grep -q "Vélo d'essai n'est plus à portée" "$out/notifications.txt"

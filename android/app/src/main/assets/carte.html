@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="fr">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Carte</title>
+<link rel="stylesheet" href="leaflet.css">
+<style>
+html,body{height:100%;margin:0}
+body{display:flex;flex-direction:column;font:16px Roboto,sans-serif;color:#111a30;background:#fff}
+#carte{flex:1;min-height:0;background:#e6eefc}
+#liste{display:flex;flex-direction:column;gap:8px;padding:12px;max-height:40vh;overflow:auto}
+#liste button{font:inherit;color:inherit;text-align:left;border:0;border-radius:12px;background:#e6eefc;padding:12px 14px;min-height:48px}
+#liste button.choisie{box-shadow:inset 0 0 0 2px #1b4fc4}
+#liste button:disabled{opacity:.65}
+#liste b,#liste span{display:block}
+#liste span{font-size:14px;margin-top:2px}
+.leaflet-container{font:15px Roboto,sans-serif}
+.leaflet-popup-content a{display:inline-block;padding:10px 0 2px;color:#1b4fc4;font-weight:700}
+.repere{width:24px;height:24px;box-sizing:border-box;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:#1b4fc4;border:3px solid #fff;box-shadow:0 1px 5px #0007}
+</style>
+<div id="carte"></div>
+<div id="liste"></div>
+<script src="leaflet.js"></script>
+<script>
+const carte = L.map('carte', {zoomControl: false}).setView([46.6, 2.5], 5);
+carte.attributionControl.setPrefix(false);
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  maxZoom: 19, attribution: '© <a href="https://www.openstreetmap.org/copyright">Contributeurs OpenStreetMap</a>'
+}).addTo(carte);
+const icone = L.divIcon({className: '', html: '<div class="repere"></div>', iconSize: [24, 24], iconAnchor: [12, 29], popupAnchor: [0, -28]});
+const reperes = new Map(), liste = document.getElementById('liste');
+let moi, cadree = false, choisie = null;
+
+function element(nom, texte) {
+  const e = document.createElement(nom);
+  e.textContent = texte;
+  return e;
+}
+
+function choisir(id) {
+  const r = reperes.get(id);
+  if (!r) return;
+  choisie = id;
+  carte.setView(r.repere.getLatLng(), Math.max(carte.getZoom(), 17));
+  r.repere.openPopup();
+}
+
+// Appelée par l'application à chaque nouvelle position.
+function afficher(balises, position, cible) {
+  liste.replaceChildren();
+  const presentes = new Set();
+  for (const b of balises) {
+    const bouton = element('button', ''), connue = b.lat !== undefined;
+    bouton.append(element('b', b.nom), element('span', connue ? 'Vue ' + b.quand : 'Position pas encore enregistrée'));
+    bouton.disabled = !connue;
+    bouton.className = b.id === (cible || choisie) ? 'choisie' : '';
+    bouton.onclick = () => {
+      for (const x of liste.children) x.className = '';
+      bouton.className = 'choisie';
+      choisir(b.id);
+    };
+    liste.append(bouton);
+    if (!connue) continue;
+    presentes.add(b.id);
+    let r = reperes.get(b.id);
+    if (!r) {
+      r = {repere: L.marker([b.lat, b.lon], {icon: icone, title: b.nom}).addTo(carte),
+        cercle: L.circle([b.lat, b.lon], {radius: b.rayon, color: '#1b4fc4', weight: 1, fillOpacity: .12, interactive: false}).addTo(carte)};
+      r.repere.bindPopup('');
+      reperes.set(b.id, r);
+    }
+    r.repere.setLatLng([b.lat, b.lon]);
+    r.cercle.setLatLng([b.lat, b.lon]).setRadius(b.rayon);
+    const bulle = document.createElement('div'), lien = element('a', 'Itinéraire');
+    const point = b.lat.toFixed(6) + ',' + b.lon.toFixed(6);
+    lien.href = 'geo:' + point + '?q=' + point + encodeURIComponent('(' + b.nom.replace(/[()]/g, '') + ')');
+    bulle.append(element('b', b.nom), element('div', 'Vue ' + b.quand), lien);
+    r.repere.setPopupContent(bulle);
+  }
+  for (const [id, r] of reperes) if (!presentes.has(id)) { r.repere.remove(); r.cercle.remove(); reperes.delete(id); }
+  if (!balises.length) liste.append(element('span', 'Aucune balise enregistrée. Lancez d’abord une recherche.'));
+  if (position) {
+    if (!moi) moi = L.circleMarker([0, 0], {radius: 7, color: '#fff', weight: 3, fillColor: '#111a30', fillOpacity: 1}).bindPopup('Vous êtes ici');
+    moi.setLatLng([position.lat, position.lon]).addTo(carte);
+  }
+  carte.invalidateSize(); // La liste a pu changer de hauteur.
+  if (cible && reperes.has(cible)) { cadree = true; choisir(cible); }
+  else if (!cadree && reperes.size) {
+    cadree = true;
+    carte.fitBounds(L.latLngBounds([...reperes.values()].map(r => r.repere.getLatLng())), {maxZoom: 17, padding: [50, 50], animate: false});
+  } else if (!cadree && position) {
+    cadree = true;
+    carte.setView([position.lat, position.lon], 15);
+  }
+}
+</script>
+</html>

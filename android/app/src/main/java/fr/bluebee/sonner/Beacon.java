@@ -121,6 +121,7 @@ class Beacon {
         gatt = null;
         alert = null;
         connecting = ready = false;
+        Positions.connected.remove(address);
         level = OFF;
         if (old != null) {
             old.disconnect();
@@ -198,6 +199,8 @@ class Beacon {
     private void discovered() {
         connecting = false;
         ready = true;
+        Positions.connected.add(address);
+        Positions.sighted(context, address);
         BluetoothGattService ringing = gatt.getService(IMMEDIATE_ALERT);
         alert = ringing == null ? null : ringing.getCharacteristic(ALERT_LEVEL);
         sendWanted(); // La sonnerie passe avant les lectures.

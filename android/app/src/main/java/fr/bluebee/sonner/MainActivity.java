@@ -19,7 +19,6 @@ import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
-import android.location.LocationManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -31,11 +30,10 @@ import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
+import android.widget.Switch;
 import android.widget.TextView;
 
-import java.text.SimpleDateFormat;
 import java.util.ArrayList;
-import java.util.Date;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -47,18 +45,22 @@ import java.util.TreeSet;
 public class MainActivity extends Activity implements Beacon.Listener {
     private static final int BLUE = 0xFF1B4FC4, INK = 0xFF111A30, SOFT = 0xFFE6EEFC;
     private static final long SCAN_MS = 15_000;
+    private static final int NOTIFICATIONS = 2;
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Map<String, Beacon> beacons = new LinkedHashMap<>();
     private final Map<String, LinearLayout> cards = new LinkedHashMap<>();
     private final Map<String, ScanResult> others = new LinkedHashMap<>();
     private final HashSet<String> seen = new HashSet<>();
-    private final StringBuilder journal = new StringBuilder();
+    private final Map<String, TextView> places = new LinkedHashMap<>();
+    private final Runnable placesChanged = this::showPlaces;
     private SharedPreferences saved;
     private BluetoothAdapter adapter;
     private LinearLayout list;
     private TextView message, journalView;
     private Button search, showOthers;
+    private Switch watch;
+    private Locator locator;
     private boolean scanning;
     private Runnable afterPermission;
 
@@ -67,8 +69,9 @@ public class MainActivity extends Activity implements Beacon.Listener {
         saved = getSharedPreferences("balises", MODE_PRIVATE);
         adapter = getSystemService(BluetoothManager.class) == null ? null
                 : getSystemService(BluetoothManager.class).getAdapter();
+        locator = new Locator(this, l -> { });
         buildScreen();
-        log("Android " + Build.VERSION.RELEASE + ", " + Build.MANUFACTURER + " " + Build.MODEL + ", application 0.1");
+        log("Android " + Build.VERSION.RELEASE + ", " + Build.MANUFACTURER + " " + Build.MODEL + ", application " + BuildConfig.VERSION_NAME);
         if (adapter == null) {
             message("Ce téléphone n'a pas de Bluetooth.");
             search.setEnabled(false);
@@ -78,6 +81,36 @@ public class MainActivity extends Activity implements Beacon.Listener {
             add(address, "Balise");
         }
         message(beacons.isEmpty() ? "Touchez « Rechercher » avec la balise à côté du téléphone." : "");
+    }
+
+    @Override protected void onStart() {
+        super.onStart();
+        Positions.listeners.add(placesChanged);
+        Journal.listener = () -> journalView.setText(Journal.text());
+        journalView.setText(Journal.text());
+        showPlaces();
+        if (adapter == null || !granted()) {
+            watch.setChecked(false);
+            return;
+        }
+        locator.start(true, 10_000);
+        // Après un redémarrage du téléphone, la surveillance reprend à l'ouverture de l'application.
+        if (Veille.wanted(this) && Veille.current == null) Veille.start(this);
+        watch.setChecked(Veille.wanted(this));
+    }
+
+    /** La surveillance a pu être arrêtée depuis le volet des notifications. */
+    @Override public void onWindowFocusChanged(boolean focused) {
+        super.onWindowFocusChanged(focused);
+        if (focused && adapter != null) watch.setChecked(granted() && Veille.wanted(this));
+    }
+
+    @Override protected void onStop() {
+        Positions.listeners.remove(placesChanged);
+        Journal.listener = null;
+        locator.stop();
+        Positions.flush(this);
+        super.onStop();
     }
 
     @Override protected void onDestroy() {
@@ -137,6 +170,7 @@ public class MainActivity extends Activity implements Beacon.Listener {
         head.addView(title);
         search = button("Rechercher mes balises", Color.WHITE, 0xFF12357F, () -> { if (scanning) stopScan(); else startScan(); });
         head.addView(search, below(16));
+        head.addView(button("Voir la carte", 0xFF12357F, Color.WHITE, () -> openMap(null)), below(10));
         page.addView(head);
 
         LinearLayout body = new LinearLayout(this);
@@ -152,6 +186,18 @@ public class MainActivity extends Activity implements Beacon.Listener {
         list = new LinearLayout(this);
         list.setOrientation(LinearLayout.VERTICAL);
         body.addView(list);
+
+        LinearLayout watchBox = new LinearLayout(this);
+        watchBox.setOrientation(LinearLayout.VERTICAL);
+        watchBox.setBackground(rounded(SOFT, 20));
+        watchBox.setPadding(dp(18), dp(16), dp(18), dp(16));
+        watch = toggle("Surveillance", 20);
+        watch.setTypeface(Typeface.DEFAULT_BOLD);
+        watch.setOnClickListener(v -> watch(watch.isChecked()));
+        watchBox.addView(watch);
+        watchBox.addView(text("Même écran éteint, enregistre la position des balises proches et vous prévient "
+                + "quand l'une d'elles n'est plus captée depuis 1 min 30.", 15, INK), below(4));
+        body.addView(watchBox, below(16));
 
         journalView = text("", 13, INK);
         journalView.setVisibility(View.GONE);
@@ -173,6 +219,45 @@ public class MainActivity extends Activity implements Beacon.Listener {
         setContentView(scroll);
     }
 
+    private Switch toggle(String s, int size) {
+        Switch t = new Switch(this);
+        t.setText(s);
+        t.setTextSize(size);
+        t.setTextColor(INK);
+        t.setMinHeight(dp(48));
+        return t;
+    }
+
+    private void openMap(String address) {
+        startActivity(new Intent(this, MapActivity.class).putExtra(MapActivity.ADDRESS, address));
+    }
+
+    private void showPlaces() {
+        for (Map.Entry<String, TextView> e : places.entrySet()) {
+            Positions.Place p = Positions.get(this, e.getKey());
+            e.getValue().setText(p == null ? "Position pas encore enregistrée" : "Vue " + Positions.describe(p));
+        }
+    }
+
+    // --- Surveillance ---
+
+    private void watch(boolean on) {
+        if (!on) {
+            Veille.stop(this);
+            return;
+        }
+        watch.setChecked(false); // Ne reste activée que si tout est autorisé.
+        allowed(() -> {
+            if (Build.VERSION.SDK_INT >= 33
+                    && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, NOTIFICATIONS);
+                return;
+            }
+            Veille.start(this);
+            watch.setChecked(true);
+        });
+    }
+
     private void add(String address, String defaultName) {
         if (beacons.containsKey(address)) return;
         Beacon b = new Beacon(this, adapter, address, saved.getString("nom:" + address, defaultName), this);
@@ -186,6 +271,7 @@ public class MainActivity extends Activity implements Beacon.Listener {
         cards.put(address, card);
         list.addView(card, below(16));
         changed(b);
+        if (Veille.current != null) Veille.current.reload();
     }
 
     @Override public void changed(Beacon b) {
@@ -197,6 +283,10 @@ public class MainActivity extends Activity implements Beacon.Listener {
         card.addView(name);
         card.addView(text((b.connecting ? "Connexion…" : b.ready ? "Connectée" : "Non connectée")
                 + (b.battery < 0 ? "" : " · Batterie " + b.battery + " %"), 15, INK));
+
+        TextView place = text("", 15, INK);
+        places.put(b.address, place);
+        card.addView(place);
 
         boolean ringing = b.level != Beacon.OFF;
         Button ring = button(ringing ? "Arrêter" : "Faire sonner", ringing ? INK : BLUE, Color.WHITE,
@@ -215,6 +305,12 @@ public class MainActivity extends Activity implements Beacon.Listener {
         row.addView(button(linked ? "Déconnecter" : "Retirer", Color.WHITE, INK,
                 () -> { if (linked) b.disconnect(); else remove(b); }), new LinearLayout.LayoutParams(0, -2, 1));
         card.addView(row, below(10));
+        card.addView(button("Voir sur la carte", Color.WHITE, INK, () -> openMap(b.address)), below(10));
+        Switch alert = toggle("M'alerter si elle s'éloigne", 16);
+        alert.setChecked(Veille.alerts(this, b.address));
+        alert.setOnCheckedChangeListener((v, on) -> saved.edit().putBoolean("alerte:" + b.address, on).apply());
+        card.addView(alert, below(6));
+        showPlaces();
     }
 
     private void rename(Beacon b) {
@@ -238,7 +334,10 @@ public class MainActivity extends Activity implements Beacon.Listener {
                     beacons.remove(b.address);
                     list.removeView(cards.remove(b.address));
                     saved.edit().putStringSet("adresses", new HashSet<>(beacons.keySet()))
-                            .remove("nom:" + b.address).apply();
+                            .remove("nom:" + b.address).remove("alerte:" + b.address).apply();
+                    places.remove(b.address);
+                    Positions.forget(this, b.address);
+                    if (Veille.current != null) Veille.current.reload();
                 }).setNegativeButton("Annuler", null).show();
     }
 
@@ -249,13 +348,11 @@ public class MainActivity extends Activity implements Beacon.Listener {
     }
 
     @Override public void log(String s) {
-        journal.append(new SimpleDateFormat("HH:mm:ss", Locale.FRANCE).format(new Date())).append("  ").append(s).append('\n');
-        if (journal.length() > 40_000) journal.delete(0, journal.length() - 30_000);
-        journalView.setText(journal);
+        Journal.add(s);
     }
 
     private void copyJournal() {
-        getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("Journal", journal));
+        getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("Journal", Journal.text()));
         message("Journal copié.");
     }
 
@@ -287,6 +384,11 @@ public class MainActivity extends Activity implements Beacon.Listener {
     }
 
     @Override public void onRequestPermissionsResult(int code, String[] names, int[] results) {
+        if (code == NOTIFICATIONS) {
+            if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) watch(true);
+            else message("Sans les notifications, l'application ne peut pas vous alerter. Autorisez-les dans les réglages d'Android.");
+            return;
+        }
         Runnable action = afterPermission;
         afterPermission = null;
         if (granted()) {
@@ -295,7 +397,7 @@ public class MainActivity extends Activity implements Beacon.Listener {
         }
         message("Il faut autoriser « Appareils à proximité » et la position exacte : sans elles, Android masque ces balises.");
         new AlertDialog.Builder(this)
-                .setMessage("Android ne montre ces balises qu'aux applications autorisées à accéder à la position exacte. Rien n'est envoyé sur Internet.")
+                .setMessage("Android ne montre ces balises qu'aux applications autorisées à accéder à la position exacte. La position des balises reste dans le téléphone.")
                 .setPositiveButton("Ouvrir les réglages", (d, w) -> startActivity(new Intent(
                         Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()))))
                 .setNegativeButton("Plus tard", null).show();
@@ -305,11 +407,7 @@ public class MainActivity extends Activity implements Beacon.Listener {
 
     private void startScan() {
         allowed(() -> {
-            LocationManager location = getSystemService(LocationManager.class);
-            boolean on = Build.VERSION.SDK_INT >= 28 ? location.isLocationEnabled()
-                    : location.isProviderEnabled(LocationManager.GPS_PROVIDER)
-                            || location.isProviderEnabled(LocationManager.NETWORK_PROVIDER);
-            if (!on) {
+            if (!Locator.enabled(this)) {
                 message("Activez la localisation du téléphone, puis relancez la recherche.");
                 startActivity(new Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS));
                 return;
@@ -319,6 +417,7 @@ public class MainActivity extends Activity implements Beacon.Listener {
                 message("Le Bluetooth n'est pas prêt. Réessayez.");
                 return;
             }
+            locator.start(true, 10_000);
             others.clear();
             seen.clear();
             showOthers.setVisibility(View.GONE);
@@ -356,6 +455,7 @@ public class MainActivity extends Activity implements Beacon.Listener {
                 }
                 add(address, name.isEmpty() ? "Balise" : name);
                 others.remove(address);
+                Positions.sighted(MainActivity.this, address);
             } else if (r.isConnectable()) {
                 others.put(address, r);
             }
