@@ -40,6 +40,7 @@ public class MapActivity extends Activity {
         focus = state == null ? getIntent().getStringExtra(ADDRESS) : null;
         locator = new Locator(this, l -> { here = l; refresh(); });
         web = new WebView(this);
+        web.setBackgroundColor(getColor(R.color.fond));
         web.getSettings().setJavaScriptEnabled(true);
         web.getSettings().setAllowFileAccess(false);
         web.getSettings().setAllowContentAccess(false);
@@ -109,7 +110,8 @@ public class MapActivity extends Activity {
             JSONArray all = new JSONArray();
             for (String a : new TreeSet<>(saved.getStringSet("adresses", new HashSet<>()))) {
                 Positions.Place p = Positions.get(this, a);
-                JSONObject o = new JSONObject().put("id", a).put("nom", saved.getString("nom:" + a, "Balise"));
+                JSONObject o = new JSONObject().put("id", a).put("nom", saved.getString("nom:" + a, "Balise"))
+                        .put("couleur", Ui.COLORS[Ui.colorOf(saved, a)]);
                 if (p != null) {
                     o.put("lat", p.lat).put("lon", p.lon).put("rayon", p.accuracy).put("quand", Positions.describe(p));
                 }

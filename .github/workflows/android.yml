@@ -33,6 +33,7 @@ jobs:
           api-level: 34
           arch: x86_64
           target: google_apis
+          profile: pixel_6
           script: bash android/essai.sh "$RUNNER_TEMP/out"
       # La branche android-build ne sert qu'à transmettre le résultat, encore non signé.
       - name: Publier le résultat

@@ -30,6 +30,8 @@ class Positions {
     private static final long MATCH_MS = 30_000;
     private static final float MAX_ACCURACY_M = 500;
 
+    static final int HOME_RADIUS_M = 100;
+
     static final Set<Runnable> listeners = new LinkedHashSet<>();
     /** Balises connectées : elles ne s'annoncent plus, mais elles sont forcément à portée. */
     static final Set<String> connected = new HashSet<>();
@@ -101,7 +103,32 @@ class Positions {
         return visible;
     }
 
-    private static void changed() {
+    // --- Maison ---
+
+    private static final String HOME = "maison";
+
+    static boolean hasHome(Context c) { return store(c).contains(HOME); }
+
+    static void clearHome(Context c) { store(c).edit().remove(HOME).apply(); }
+
+    /** Renvoie faux si la position actuelle est inconnue ou trop vague. */
+    static boolean setHomeHere(Context c) {
+        if (lastFix == null || age(lastFix) > 2 * 60_000 || lastFix.getAccuracy() > HOME_RADIUS_M) return false;
+        store(c).edit().putString(HOME, lastFix.getLatitude() + "," + lastFix.getLongitude()).apply();
+        return true;
+    }
+
+    static boolean atHome(Context c, String address) {
+        Place p = get(c, address);
+        String s = store(c).getString(HOME, null);
+        if (p == null || s == null) return false;
+        String[] v = s.split(",");
+        float[] d = new float[1];
+        Location.distanceBetween(p.lat, p.lon, Double.parseDouble(v[0]), Double.parseDouble(v[1]), d);
+        return d[0] <= HOME_RADIUS_M;
+    }
+
+    static void changed() {
         for (Runnable r : new HashSet<>(listeners)) r.run();
     }
 

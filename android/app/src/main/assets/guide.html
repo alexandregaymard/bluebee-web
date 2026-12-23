@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="fr">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Guide</title>
+<style>
+:root{color-scheme:light dark;--fond:#f1f4fb;--surface:#fff;--encre:#161a2b;--doux:#59617d;--primaire:#2a45c8;--sur:#fff}
+@media(prefers-color-scheme:dark){:root{--fond:#101218;--surface:#1b1e28;--encre:#f1f3fa;--doux:#a9b0c6;--primaire:#5cc3ea;--sur:#07222e}}
+body{margin:0;padding:20px 16px 40px;font:16px/1.5 Roboto,sans-serif;color:var(--encre);background:var(--fond)}
+h1{font-size:28px;line-height:1.2;font-weight:500;margin:0 0 6px}
+h2{font-size:20px;line-height:1.3;font-weight:500;margin:0 0 8px}
+p{margin:0 0 10px}
+.intro{color:var(--doux);margin-bottom:18px}
+section{background:var(--surface);border-radius:24px;padding:18px 18px 10px;margin-bottom:14px}
+ol,ul{margin:0 0 10px;padding-left:22px}
+li{margin-bottom:6px}
+img{display:block;width:100%;max-width:380px;margin:6px auto 12px;border-radius:16px}
+dt{font-weight:500}
+dd{margin:0 0 12px;color:var(--doux)}
+</style>
+<h1>Guide</h1>
+<p class="intro">La balise n'a pas de GPS. C'est votre téléphone qui retient l'endroit où il l'a captée pour la dernière fois.</p>
+
+<section>
+<h2>Préparer la balise</h2>
+<ol>
+<li>Rechargez-la avec un câble micro-USB, environ 4 heures. Le voyant clignote pendant la charge, puis s'arrête.</li>
+<li>Appuyez 3 secondes sur son bouton.</li>
+<li>Posez-la à côté du téléphone, Bluetooth et localisation activés.</li>
+</ol>
+</section>
+
+<section>
+<h2>L'ajouter</h2>
+<p>Touchez <b>Rechercher</b>. Acceptez « Appareils à proximité » et la position <b>exacte</b> : sans elle, Android cache ces balises.</p>
+<p>Touchez ensuite <b>Modifier</b> pour lui donner un nom et sa couleur.</p>
+<picture><source srcset="guide/balise-sombre.webp" media="(prefers-color-scheme:dark)"><img src="guide/balise.webp" alt="Une balise dans la liste, avec les boutons Faire sonner, Localiser et Modifier"></picture>
+</section>
+
+<section>
+<h2>La faire sonner</h2>
+<p>Touchez <b>Faire sonner</b>. Le téléphone se connecte en quelques secondes, s'il est à portée de Bluetooth. Touchez <b>Arrêter la sonnerie</b> une fois l'objet retrouvé, puis <b>Déconnecter</b> pour ménager sa batterie.</p>
+</section>
+
+<section>
+<h2>Voir où elle est restée</h2>
+<p>Touchez <b>Carte</b>, puis un repère et <b>Itinéraire</b> pour y aller. Le cercle montre la précision. Si quelqu'un déplace l'objet sans vous, la carte ne le sait pas.</p>
+<picture><source srcset="guide/carte-sombre.webp" media="(prefers-color-scheme:dark)"><img src="guide/carte.webp" alt="La carte et la liste des balises"></picture>
+</section>
+
+<section>
+<h2>Être prévenu d'un oubli</h2>
+<p>Activez <b>Surveillance</b>. Écran éteint, le téléphone note la position des balises proches. Il vous alerte quand l'une d'elles n'est plus captée depuis 1 min 30.</p>
+<picture><source srcset="guide/alerte-sombre.webp" media="(prefers-color-scheme:dark)"><img src="guide/alerte.webp" alt="La notification d'une balise hors de portée"></picture>
+<p><b>Ne pas alerter à la maison</b> évite une alerte quand l'objet reste chez vous.</p>
+</section>
+
+<section>
+<h2>En cas de souci</h2>
+<dl>
+<dt>La balise n'apparaît pas</dt><dd>Rechargez-la, rapprochez-la et déconnectez-la de toute autre application Bluetooth.</dd>
+<dt>Le téléphone a redémarré</dt><dd>Ouvrez l'application une fois : la surveillance reprend.</dd>
+<dt>La batterie du téléphone baisse</dt><dd>La surveillance consomme davantage tant qu'une balise est proche. Coupez-la quand elle ne sert pas.</dd>
+<dt>Et mes données ?</dt><dd>Les positions restent dans le téléphone. Seule la carte utilise Internet : OpenStreetMap reçoit alors la zone que vous affichez.</dd>
+</dl>
+</section>
+</html>

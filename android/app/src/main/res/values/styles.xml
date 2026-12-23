@@ -1,7 +1,11 @@
 <resources>
     <style name="Theme" parent="android:Theme.Material.Light.NoActionBar">
-        <item name="android:colorPrimary">#1B4FC4</item>
-        <item name="android:colorAccent">#1B4FC4</item>
-        <item name="android:statusBarColor">#1B4FC4</item>
+        <item name="android:colorPrimary">@color/primaire</item>
+        <item name="android:colorAccent">@color/primaire</item>
+        <item name="android:windowBackground">@color/fond</item>
+        <item name="android:statusBarColor">@color/fond</item>
+        <item name="android:navigationBarColor">@color/fond</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar" xmlns:tools="http://schemas.android.com/tools" tools:targetApi="27">true</item>
     </style>
 </resources>

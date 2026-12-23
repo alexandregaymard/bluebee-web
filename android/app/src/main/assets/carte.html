@@ -6,19 +6,29 @@
 <title>Carte</title>
 <link rel="stylesheet" href="leaflet.css">
 <style>
+:root{color-scheme:light dark;--fond:#f1f4fb;--surface:#fff;--encre:#161a2b;--doux:#59617d;--primaire:#2a45c8;--teinte:#e3e9fb}
+@media(prefers-color-scheme:dark){
+:root{--fond:#101218;--surface:#1b1e28;--encre:#f1f3fa;--doux:#a9b0c6;--primaire:#5cc3ea;--teinte:#29303f}
+.leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.95) contrast(.85)}
+}
 html,body{height:100%;margin:0}
-body{display:flex;flex-direction:column;font:16px Roboto,sans-serif;color:#111a30;background:#fff}
-#carte{flex:1;min-height:0;background:#e6eefc}
-#liste{display:flex;flex-direction:column;gap:8px;padding:12px;max-height:40vh;overflow:auto}
-#liste button{font:inherit;color:inherit;text-align:left;border:0;border-radius:12px;background:#e6eefc;padding:12px 14px;min-height:48px}
-#liste button.choisie{box-shadow:inset 0 0 0 2px #1b4fc4}
-#liste button:disabled{opacity:.65}
-#liste b,#liste span{display:block}
-#liste span{font-size:14px;margin-top:2px}
+body{display:flex;flex-direction:column;font:16px Roboto,sans-serif;color:var(--encre);background:var(--fond)}
+#carte{flex:1;min-height:0;background:var(--teinte);border-radius:0 0 24px 24px}
+#liste{display:flex;flex-direction:column;gap:8px;padding:12px 16px 16px;max-height:40vh;overflow:auto}
+#liste button{display:flex;align-items:center;gap:12px;font:inherit;color:inherit;text-align:left;border:0;border-radius:20px;background:var(--surface);padding:10px 14px;min-height:60px}
+#liste button.choisie{box-shadow:inset 0 0 0 2px var(--primaire)}
+#liste button:disabled svg{opacity:.45}
+#liste svg{width:40px;height:40px;flex:none}
+#liste b,#liste span{display:block;font-weight:500}
+#liste span{font-size:14px;font-weight:400;color:var(--doux);margin-top:2px}
 .leaflet-container{font:15px Roboto,sans-serif}
-.leaflet-popup-content a{display:inline-block;padding:10px 0 2px;color:#1b4fc4;font-weight:700}
-.repere{width:24px;height:24px;box-sizing:border-box;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:#1b4fc4;border:3px solid #fff;box-shadow:0 1px 5px #0007}
+.leaflet-popup-content-wrapper,.leaflet-popup-tip,.leaflet-container .leaflet-control-attribution{background:var(--surface);color:var(--encre)}
+.leaflet-container .leaflet-control-attribution{margin:0 18px 8px 0;padding:2px 8px;border-radius:10px}
+.leaflet-container a{color:var(--primaire)}
+.leaflet-popup-content a{display:inline-block;padding:10px 0 2px;font-weight:700}
+.repere svg{width:48px;height:48px;filter:drop-shadow(0 2px 3px #0008)}
 </style>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="abeille" viewBox="35 197 800 800"><rect x="140" y="302" width="590" height="590" rx="90" transform="rotate(45 435 597)" fill="var(--b)" stroke="var(--l)" stroke-width="24"/><g fill="var(--a)"><path d="M465,592 C440,545 428,490 436,445 C443,408 505,398 530,441 C556,410 612,420 609,466 C604,510 520,555 465,592 Z"/><path d="M313,552 C345,542 382,555 386,592 C390,630 358,670 318,672 C285,672 270,645 275,612 C279,582 292,560 313,552 Z"/><path d="M380,586 L430,592 C418,635 398,668 366,693 C358,680 355,660 358,648 C380,634 394,612 396,588 Z"/><path d="M466,604 C486,612 504,626 519,642 C508,694 478,742 434,771 C412,760 392,744 378,726 C420,700 452,655 466,604 Z"/><path d="M540,672 C566,704 580,745 564,768 C548,790 500,788 465,779 C502,752 528,716 540,672 Z"/></g><path d="M311,550 C303,508 274,480 243,483 M307,553 C292,522 262,508 236,520" fill="none" stroke="var(--a)" stroke-width="12" stroke-linecap="round"/></symbol></svg>
 <div id="carte"></div>
 <div id="liste"></div>
 <script src="leaflet.js"></script>
@@ -28,7 +38,12 @@ carte.attributionControl.setPrefix(false);
 L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
   maxZoom: 19, attribution: '© <a href="https://www.openstreetmap.org/copyright">Contributeurs OpenStreetMap</a>'
 }).addTo(carte);
-const icone = L.divIcon({className: '', html: '<div class="repere"></div>', iconSize: [24, 24], iconAnchor: [12, 29], popupAnchor: [0, -28]});
+const TEINTES = {bleue: ['#2a45c8', '#fff', '#fff'], blanche: ['#fff', '#35a8d6', '#c9d3ea'], noire: ['#1b1a1e', '#5cc3ea', '#5a6072']};
+function dessin(couleur) {
+  const [b, a, l] = TEINTES[couleur];
+  return `<svg style="--b:${b};--a:${a};--l:${l}" aria-hidden="true"><use href="#abeille"/></svg>`;
+}
+const icone = couleur => L.divIcon({className: 'repere', html: dessin(couleur), iconSize: [48, 48], iconAnchor: [24, 24], popupAnchor: [0, -20]});
 const reperes = new Map(), liste = document.getElementById('liste');
 let moi, cadree = false, choisie = null;
 
@@ -42,7 +57,7 @@ function choisir(id) {
   const r = reperes.get(id);
   if (!r) return;
   choisie = id;
-  carte.setView(r.repere.getLatLng(), Math.max(carte.getZoom(), 17));
+  carte.setView(r.repere.getLatLng(), Math.max(carte.getZoom(), 17), {animate: false});
   r.repere.openPopup();
 }
 
@@ -52,7 +67,10 @@ function afficher(balises, position, cible) {
   const presentes = new Set();
   for (const b of balises) {
     const bouton = element('button', ''), connue = b.lat !== undefined;
-    bouton.append(element('b', b.nom), element('span', connue ? 'Vue ' + b.quand : 'Position pas encore enregistrée'));
+    const mots = element('div', '');
+    mots.append(element('b', b.nom), element('span', connue ? 'Vue ' + b.quand : 'Position pas encore enregistrée'));
+    bouton.innerHTML = dessin(b.couleur);
+    bouton.append(mots);
     bouton.disabled = !connue;
     bouton.className = b.id === (cible || choisie) ? 'choisie' : '';
     bouton.onclick = () => {
@@ -65,7 +83,7 @@ function afficher(balises, position, cible) {
     presentes.add(b.id);
     let r = reperes.get(b.id);
     if (!r) {
-      r = {repere: L.marker([b.lat, b.lon], {icon: icone, title: b.nom}).addTo(carte),
+      r = {repere: L.marker([b.lat, b.lon], {icon: icone(b.couleur), title: b.nom}).addTo(carte),
         cercle: L.circle([b.lat, b.lon], {radius: b.rayon, color: '#1b4fc4', weight: 1, fillOpacity: .12, interactive: false}).addTo(carte)};
       r.repere.bindPopup('');
       reperes.set(b.id, r);

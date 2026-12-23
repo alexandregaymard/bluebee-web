@@ -18,13 +18,13 @@
     <application
         android:usesCleartextTraffic="false"
         android:label="Mes balises"
-        android:icon="@drawable/icone"
+        android:icon="@mipmap/icone"
         android:allowBackup="false"
         android:theme="@style/Theme">
         <activity
             android:name=".MainActivity"
             android:exported="true"
-            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode">
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
@@ -35,7 +35,11 @@
             android:exported="false"
             android:launchMode="singleTop"
             android:parentActivityName=".MainActivity"
-            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode"/>
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"/>
+        <activity
+            android:name=".GuideActivity"
+            android:exported="false"
+            android:parentActivityName=".MainActivity"/>
         <service
             android:name=".Veille"
             android:exported="false"

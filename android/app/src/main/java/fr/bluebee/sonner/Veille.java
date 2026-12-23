@@ -122,6 +122,7 @@ public class Veille extends Service {
 
     @Override public void onDestroy() {
         current = null;
+        Positions.changed();
         main.removeCallbacksAndMessages(null);
         stopScan();
         locator.stop();
@@ -181,12 +182,18 @@ public class Veille extends Service {
         }
     }
 
+    boolean isNear(String address) {
+        Presence p = presences.get(address);
+        return p != null && p.near;
+    }
+
     void seen(String address) {
         Presence p = presences.get(address);
         if (p == null) return;
         Positions.sighted(this, address);
         if (p.seen(SystemClock.elapsedRealtime())) {
             Journal.add(name(address) + " : à portée");
+            Positions.changed();
             notifications.cancel(address, ALERT_ID);
             main.removeCallbacks(ticking);
             main.post(ticking);
@@ -195,11 +202,16 @@ public class Veille extends Service {
 
     private void left(String address) {
         Journal.add(name(address) + " : plus de signal");
+        Positions.changed();
         if (!alerts(this, address)) return;
+        if (Positions.atHome(this, address)) {
+            Journal.add("Pas d'alerte : dernière position à la maison.");
+            return;
+        }
         Intent map = new Intent(this, MapActivity.class).putExtra(MapActivity.ADDRESS, address);
         notifications.notify(address, ALERT_ID, new Notification.Builder(this, ALERT)
-                .setSmallIcon(R.drawable.cloche)
-                .setColor(0xFF1B4FC4)
+                .setSmallIcon(R.drawable.abeille)
+                .setColor(getColor(R.color.primaire))
                 .setContentTitle(name(address) + " n'est plus à portée")
                 .setContentText("Touchez pour voir sa dernière position.")
                 .setCategory(Notification.CATEGORY_REMINDER)
@@ -219,8 +231,8 @@ public class Veille extends Service {
 
     private Notification ongoing(String s) {
         return new Notification.Builder(this, ONGOING)
-                .setSmallIcon(R.drawable.cloche)
-                .setColor(0xFF1B4FC4)
+                .setSmallIcon(R.drawable.abeille)
+                .setColor(getColor(R.color.primaire))
                 .setContentTitle("Surveillance des balises")
                 .setContentText(s)
                 .setOngoing(true)

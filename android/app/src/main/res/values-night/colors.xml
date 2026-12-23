@@ -1,0 +1,11 @@
+<resources>
+    <!-- Mode sombre : la balise noire et son turquoise. -->
+    <color name="fond">#101218</color>
+    <color name="surface">#1B1E28</color>
+    <color name="encre">#F1F3FA</color>
+    <color name="doux">#A9B0C6</color>
+    <color name="primaire">#5CC3EA</color>
+    <color name="sur_primaire">#07222E</color>
+    <color name="teinte">#29303F</color>
+    <color name="sur_teinte">#C3E8F8</color>
+</resources>

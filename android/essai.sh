@@ -19,7 +19,7 @@ m=re.search(r'text=\"'+re.escape(sys.argv[1])+r'\"[^>]*bounds=\"\[(\d+),(\d+)\]\
 a,b,c,d=map(int,m.groups());print((a+c)//2,(b+d)//2)" "$1")
   adb shell input tap "$x" "$y"
 }
-tap 'Rechercher mes balises'
+tap 'Rechercher'
 sleep 3
 adb exec-out screencap -p > "$out/autorisation.png"
 for p in BLUETOOTH_SCAN BLUETOOTH_CONNECT ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION; do adb shell pm grant $app android.permission.$p; done
@@ -27,7 +27,7 @@ adb shell settings put secure location_mode 3
 adb shell am force-stop $app
 adb shell am start -W -n $app/.MainActivity
 sleep 2
-tap 'Rechercher mes balises'
+tap 'Rechercher'
 sleep 19
 bas
 tap 'Journal technique'
@@ -37,41 +37,70 @@ adb logcat -d > "$out/logcat.txt"
 adb shell pidof $app
 ! grep -q "FATAL EXCEPTION" "$out/logcat.txt"
 
-# Surveillance, position, carte et alerte, avec une balise simulée.
+# Surveillance, position, carte et alerte, avec trois balises simulées à trois endroits.
+photo() { adb exec-out screencap -p > "$out/$1.png"; }
 essai() { adb shell am broadcast -n $app/.Essai "$@"; }
+ici() { for i in 1 2 3 4; do adb emu geo fix "$1" "$2"; sleep 2; done; }
+ouvrir() { adb shell am start -W -n $app/.MainActivity; sleep 2; }
+adb shell cmd uimode night no
 adb shell pm grant $app android.permission.POST_NOTIFICATIONS
 adb shell am force-stop $app
 essai --ez ajouter true
-adb emu geo fix 2.2945 48.8584
-adb shell am start -W -n $app/.MainActivity
-sleep 2
+ici 2.2945 48.8584
+ouvrir
 bas; bas
 tap 'Surveillance'
 sleep 2
-adb exec-out screencap -p > "$out/surveillance.png"
-essai; sleep 3
-for i in 1 2 3 4; do adb emu geo fix 2.2945 48.8584; sleep 3; done
-essai
-adb shell input keyevent KEYCODE_HOME
-adb shell am start -W -n $app/.MainActivity
-sleep 1
+photo surveillance
+essai --ei balise 2; ici 2.2945 48.8584; essai --ei balise 2
+sleep 32
+ici 2.2977 48.8557; essai --ei balise 1; sleep 3; essai --ei balise 1
+sleep 32
+ici 2.2920 48.8620; essai --ei balise 0; sleep 3; essai --ei balise 0
 haut; haut
-adb exec-out screencap -p > "$out/position.png"
-tap 'Voir la carte'
+photo balise
+tap 'Modifier'
+sleep 1
+photo modifier
+adb shell input keyevent KEYCODE_BACK
+adb shell input keyevent KEYCODE_BACK
+ouvrir
+tap 'Carte'
 sleep 12
-adb exec-out screencap -p > "$out/carte.png"
+photo carte
+adb shell input keyevent KEYCODE_HOME
+adb shell cmd uimode night yes
+ouvrir
+photo balise-sombre
+tap 'Carte'
+sleep 12
+photo carte-sombre
+adb shell input keyevent KEYCODE_BACK
+sleep 1
+tap 'Guide'
+sleep 3
+photo guide-sombre
 adb shell input keyevent KEYCODE_HOME
 adb shell input keyevent KEYCODE_SLEEP
-sleep 105
+sleep 100
 adb shell dumpsys notification --noredact > "$out/notifications.txt"
 adb shell input keyevent KEYCODE_WAKEUP
 adb shell wm dismiss-keyguard
 sleep 1
 adb shell cmd statusbar expand-notifications
 sleep 2
-adb exec-out screencap -p > "$out/alerte.png"
+photo alerte-sombre
+adb shell cmd uimode night no
+sleep 3
+photo alerte
+adb shell cmd statusbar collapse
+adb shell am start -W -n $app/.MainActivity
+sleep 2
+tap 'Guide'
+sleep 3
+photo guide
 adb logcat -d > "$out/logcat.txt"
 adb shell run-as $app cat shared_prefs/positions.xml > "$out/positions.xml"
 ! grep -q "FATAL EXCEPTION" "$out/logcat.txt"
-grep -q "48.858" "$out/positions.xml"
-grep -q "Vélo d'essai n'est plus à portée" "$out/notifications.txt"
+test "$(grep -c '<string name="02:' "$out/positions.xml")" = 3
+grep -q "Vélo n'est plus à portée" "$out/notifications.txt"

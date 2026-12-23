@@ -15,19 +15,18 @@ import android.content.ClipboardManager;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
-import android.content.res.ColorStateList;
 import android.graphics.Color;
-import android.graphics.Typeface;
-import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.provider.Settings;
+import android.view.Gravity;
 import android.view.View;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.Switch;
@@ -43,7 +42,6 @@ import java.util.TreeSet;
 
 @SuppressLint({"MissingPermission", "SetTextI18n"}) // Autorisations vérifiées par allowed().
 public class MainActivity extends Activity implements Beacon.Listener {
-    private static final int BLUE = 0xFF1B4FC4, INK = 0xFF111A30, SOFT = 0xFFE6EEFC;
     private static final long SCAN_MS = 15_000;
     private static final int NOTIFICATIONS = 2;
 
@@ -53,12 +51,14 @@ public class MainActivity extends Activity implements Beacon.Listener {
     private final Map<String, ScanResult> others = new LinkedHashMap<>();
     private final HashSet<String> seen = new HashSet<>();
     private final Map<String, TextView> places = new LinkedHashMap<>();
+    private final Map<String, TextView> states = new LinkedHashMap<>();
+    private final Ui ui = new Ui(this);
     private final Runnable placesChanged = this::showPlaces;
     private SharedPreferences saved;
     private BluetoothAdapter adapter;
-    private LinearLayout list;
+    private LinearLayout list, empty;
     private TextView message, journalView;
-    private Button search, showOthers;
+    private Button search, showOthers, home;
     private Switch watch;
     private Locator locator;
     private boolean scanning;
@@ -80,7 +80,7 @@ public class MainActivity extends Activity implements Beacon.Listener {
         for (String address : new TreeSet<>(saved.getStringSet("adresses", new HashSet<>()))) {
             add(address, "Balise");
         }
-        message(beacons.isEmpty() ? "Touchez « Rechercher » avec la balise à côté du téléphone." : "");
+        message("");
     }
 
     @Override protected void onStart() {
@@ -121,122 +121,105 @@ public class MainActivity extends Activity implements Beacon.Listener {
 
     // --- Écran ---
 
-    private int dp(int v) { return Math.round(v * getResources().getDisplayMetrics().density); }
-
-    private GradientDrawable rounded(int color, int radius) {
-        GradientDrawable d = new GradientDrawable();
-        d.setColor(color);
-        d.setCornerRadius(dp(radius));
-        return d;
-    }
-
-    private TextView text(String s, int size, int color) {
-        TextView t = new TextView(this);
-        t.setText(s);
-        t.setTextSize(size);
-        t.setTextColor(color);
-        return t;
-    }
-
-    private Button button(String s, int background, int color, Runnable action) {
-        Button b = new Button(this);
-        b.setText(s);
-        b.setAllCaps(false);
-        b.setTextSize(16);
-        b.setTextColor(color);
-        b.setStateListAnimator(null);
-        b.setBackground(rounded(background, 12));
-        b.setMinHeight(dp(48));
-        b.setOnClickListener(v -> action.run());
-        return b;
-    }
-
-    private LinearLayout.LayoutParams below(int top) {
-        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
-        p.topMargin = dp(top);
-        return p;
-    }
-
     private void buildScreen() {
-        LinearLayout page = new LinearLayout(this);
-        page.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout body = ui.column();
+        body.setPadding(ui.dp(16), ui.dp(20), ui.dp(16), ui.dp(24));
 
         LinearLayout head = new LinearLayout(this);
-        head.setOrientation(LinearLayout.VERTICAL);
-        head.setBackgroundColor(BLUE);
-        head.setPadding(dp(16), dp(24), dp(16), dp(24));
-        TextView title = text("Mes balises", 32, Color.WHITE);
-        title.setTypeface(Typeface.DEFAULT_BOLD);
-        head.addView(title);
-        search = button("Rechercher mes balises", Color.WHITE, 0xFF12357F, () -> { if (scanning) stopScan(); else startScan(); });
-        head.addView(search, below(16));
-        head.addView(button("Voir la carte", 0xFF12357F, Color.WHITE, () -> openMap(null)), below(10));
-        page.addView(head);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        ImageView logo = new ImageView(this);
+        logo.setImageResource(R.drawable.balise_bleue);
+        head.addView(logo, new LinearLayout.LayoutParams(ui.dp(44), ui.dp(44)));
+        TextView title = ui.title("Mes balises", 28);
+        title.setPadding(ui.dp(10), 0, 0, 0);
+        head.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
+        head.addView(ui.button("Guide", false, this::openGuide), new LinearLayout.LayoutParams(-2, -2));
+        body.addView(head);
 
-        LinearLayout body = new LinearLayout(this);
-        body.setOrientation(LinearLayout.VERTICAL);
-        body.setPadding(dp(16), dp(16), dp(16), dp(40));
-        message = text("", 16, INK);
-        message.setTypeface(Typeface.DEFAULT_BOLD);
+        message = ui.text("", 15, R.color.encre);
         message.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        body.addView(message);
-        showOthers = button("Choisir parmi les autres appareils", SOFT, INK, this::chooseOther);
+        body.addView(message, ui.below(14));
+        showOthers = ui.button("Choisir parmi les autres appareils", false, this::chooseOther);
         showOthers.setVisibility(View.GONE);
-        body.addView(showOthers, below(12));
-        list = new LinearLayout(this);
-        list.setOrientation(LinearLayout.VERTICAL);
+        body.addView(showOthers, ui.below(10));
+
+        empty = ui.card();
+        empty.setGravity(Gravity.CENTER_HORIZONTAL);
+        ImageView bee = new ImageView(this);
+        bee.setImageResource(R.drawable.balise_blanche);
+        empty.addView(bee, new LinearLayout.LayoutParams(ui.dp(120), ui.dp(120)));
+        empty.addView(ui.title("Ajoutez votre première balise", 20), centered(10));
+        TextView how = ui.text("Rechargez-la, appuyez 3 secondes sur son bouton, posez-la près du téléphone, puis touchez « Rechercher ».", 15, R.color.doux);
+        how.setGravity(Gravity.CENTER);
+        empty.addView(how, centered(6));
+        body.addView(empty, ui.below(16));
+
+        list = ui.column();
         body.addView(list);
+        body.addView(watchCard(), ui.below(14));
 
-        LinearLayout watchBox = new LinearLayout(this);
-        watchBox.setOrientation(LinearLayout.VERTICAL);
-        watchBox.setBackground(rounded(SOFT, 20));
-        watchBox.setPadding(dp(18), dp(16), dp(18), dp(16));
-        watch = toggle("Surveillance", 20);
-        watch.setTypeface(Typeface.DEFAULT_BOLD);
-        watch.setOnClickListener(v -> watch(watch.isChecked()));
-        watchBox.addView(watch);
-        watchBox.addView(text("Même écran éteint, enregistre la position des balises proches et vous prévient "
-                + "quand l'une d'elles n'est plus captée depuis 1 min 30.", 15, INK), below(4));
-        body.addView(watchBox, below(16));
-
-        journalView = text("", 13, INK);
+        journalView = ui.text("", 12, R.color.doux);
         journalView.setVisibility(View.GONE);
         journalView.setTextIsSelectable(true);
-        Button copy = button("Copier le journal", SOFT, INK, this::copyJournal);
+        Button copy = ui.button("Copier le journal", false, this::copyJournal);
         copy.setVisibility(View.GONE);
-        body.addView(button("Journal technique", Color.TRANSPARENT, BLUE, () -> {
+        Button technical = ui.button("Journal technique", false, () -> {
             int v = journalView.getVisibility() == View.GONE ? View.VISIBLE : View.GONE;
             journalView.setVisibility(v);
             copy.setVisibility(v);
-        }), below(24));
-        body.addView(copy, below(4));
-        body.addView(journalView, below(8));
-        page.addView(body);
+        });
+        technical.setBackgroundColor(Color.TRANSPARENT);
+        body.addView(technical, ui.below(14));
+        body.addView(copy, ui.below(4));
+        body.addView(journalView, ui.below(8));
 
         ScrollView scroll = new ScrollView(this);
-        scroll.setBackgroundColor(Color.WHITE);
-        scroll.addView(page);
-        setContentView(scroll);
+        scroll.addView(body);
+        search = ui.button("Rechercher", true, () -> { if (scanning) stopScan(); else startScan(); });
+        LinearLayout bar = new LinearLayout(this);
+        bar.setPadding(ui.dp(16), ui.dp(8), ui.dp(16), ui.dp(12));
+        bar.addView(search, ui.share(true));
+        bar.addView(ui.button("Carte", false, () -> openMap(null)), ui.share(false));
+        LinearLayout page = ui.column();
+        page.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+        page.addView(bar);
+        setContentView(page);
     }
 
-    private Switch toggle(String s, int size) {
-        Switch t = new Switch(this);
-        t.setText(s);
-        t.setTextSize(size);
-        t.setTextColor(INK);
-        t.setMinHeight(dp(48));
-        return t;
+    private LinearLayout.LayoutParams centered(int top) {
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-2, -2);
+        p.topMargin = ui.dp(top);
+        return p;
+    }
+
+    private LinearLayout watchCard() {
+        LinearLayout box = ui.card();
+        watch = ui.toggle("Surveillance", 18);
+        watch.setOnClickListener(v -> watch(watch.isChecked()));
+        box.addView(watch);
+        box.addView(ui.text("Même écran éteint, enregistre la position des balises proches et vous prévient "
+                + "quand l'une d'elles n'est plus captée depuis 1 min 30.", 14, R.color.doux));
+        home = ui.button("", false, this::editHome);
+        box.addView(home, ui.below(12));
+        return box;
     }
 
     private void openMap(String address) {
         startActivity(new Intent(this, MapActivity.class).putExtra(MapActivity.ADDRESS, address));
     }
 
+    private void openGuide() { startActivity(new Intent(this, GuideActivity.class)); }
+
     private void showPlaces() {
-        for (Map.Entry<String, TextView> e : places.entrySet()) {
-            Positions.Place p = Positions.get(this, e.getKey());
-            e.getValue().setText(p == null ? "Position pas encore enregistrée" : "Vue " + Positions.describe(p));
+        for (Beacon b : beacons.values()) {
+            Positions.Place p = Positions.get(this, b.address);
+            places.get(b.address).setText(p == null ? "Position pas encore enregistrée" : "Vue " + Positions.describe(p));
+            Boolean near = Veille.current == null ? null : Veille.current.isNear(b.address);
+            states.get(b.address).setText((b.connecting ? "Connexion…" : b.ready ? "Connectée"
+                    : near == null ? "Non connectée" : near ? "À portée" : "Hors de portée")
+                    + (b.battery < 0 ? "" : " · Batterie " + b.battery + " %"));
         }
+        home.setText(Positions.hasHome(this) ? "Silence à la maison : activé" : "Ne pas alerter à la maison");
     }
 
     // --- Surveillance ---
@@ -258,18 +241,32 @@ public class MainActivity extends Activity implements Beacon.Listener {
         });
     }
 
+    /** Un objet resté à la maison ne déclenche pas d'alerte. */
+    private void editHome() {
+        boolean known = Positions.hasHome(this);
+        AlertDialog.Builder d = new AlertDialog.Builder(this).setTitle("Silence à la maison")
+                .setMessage("Une balise vue pour la dernière fois à moins de " + Positions.HOME_RADIUS_M
+                        + " m de chez vous ne déclenche pas d'alerte. Êtes-vous à la maison en ce moment ?")
+                .setPositiveButton(known ? "Remplacer par ici" : "Oui, enregistrer", (x, w) -> allowed(() -> {
+                    locator.start(true, 10_000);
+                    message(Positions.setHomeHere(this) ? "Maison enregistrée." : "Position pas encore assez précise. Réessayez dans quelques secondes.");
+                    showPlaces();
+                }))
+                .setNegativeButton("Annuler", null);
+        if (known) d.setNeutralButton("Désactiver", (x, w) -> { Positions.clearHome(this); showPlaces(); });
+        d.show();
+    }
+
     private void add(String address, String defaultName) {
         if (beacons.containsKey(address)) return;
         Beacon b = new Beacon(this, adapter, address, saved.getString("nom:" + address, defaultName), this);
         beacons.put(address, b);
         saved.edit().putStringSet("adresses", new HashSet<>(beacons.keySet()))
                 .putString("nom:" + address, b.name).apply();
-        LinearLayout card = new LinearLayout(this);
-        card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackground(rounded(SOFT, 20));
-        card.setPadding(dp(18), dp(16), dp(18), dp(16));
+        LinearLayout card = ui.card();
         cards.put(address, card);
-        list.addView(card, below(16));
+        list.addView(card, ui.below(14));
+        empty.setVisibility(View.GONE);
         changed(b);
         if (Veille.current != null) Veille.current.reload();
     }
@@ -278,53 +275,83 @@ public class MainActivity extends Activity implements Beacon.Listener {
         LinearLayout card = cards.get(b.address);
         if (card == null || isDestroyed()) return;
         card.removeAllViews();
-        TextView name = text(b.name, 22, INK);
-        name.setTypeface(Typeface.DEFAULT_BOLD);
-        card.addView(name);
-        card.addView(text((b.connecting ? "Connexion…" : b.ready ? "Connectée" : "Non connectée")
-                + (b.battery < 0 ? "" : " · Batterie " + b.battery + " %"), 15, INK));
-
-        TextView place = text("", 15, INK);
+        LinearLayout top = new LinearLayout(this);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        ImageView picture = new ImageView(this);
+        int color = Ui.colorOf(saved, b.address);
+        picture.setImageResource(Ui.PICTURES[color]);
+        picture.setContentDescription("Balise " + Ui.COLORS[color]);
+        top.addView(picture, new LinearLayout.LayoutParams(ui.dp(64), ui.dp(64)));
+        LinearLayout words = ui.column();
+        words.setPadding(ui.dp(14), 0, 0, 0);
+        words.addView(ui.title(b.name, 20));
+        TextView state = ui.text("", 14, R.color.doux), place = ui.text("", 14, R.color.doux);
+        states.put(b.address, state);
         places.put(b.address, place);
-        card.addView(place);
+        words.addView(state, ui.below(2));
+        words.addView(place);
+        top.addView(words, new LinearLayout.LayoutParams(0, -2, 1));
+        card.addView(top);
 
-        boolean ringing = b.level != Beacon.OFF;
-        Button ring = button(ringing ? "Arrêter" : "Faire sonner", ringing ? INK : BLUE, Color.WHITE,
+        Button ring = ui.button(b.level != Beacon.OFF ? "Arrêter la sonnerie" : "Faire sonner", true,
                 () -> allowed(() -> b.ring(b.level == Beacon.OFF ? Beacon.LOUD : Beacon.OFF)));
-        ring.setTextSize(24);
-        ring.setMinHeight(dp(84));
+        ring.setTextSize(18);
+        ring.setMinHeight(ui.dp(56));
         ring.setEnabled(!b.connecting);
         ring.setAlpha(b.connecting ? .5f : 1f);
-        card.addView(ring, below(14));
+        card.addView(ring, ui.below(14));
 
         LinearLayout row = new LinearLayout(this);
-        LinearLayout.LayoutParams half = new LinearLayout.LayoutParams(0, -2, 1);
-        half.setMarginEnd(dp(10));
-        row.addView(button("Renommer", Color.WHITE, INK, () -> rename(b)), half);
-        boolean linked = b.ready || b.connecting;
-        row.addView(button(linked ? "Déconnecter" : "Retirer", Color.WHITE, INK,
-                () -> { if (linked) b.disconnect(); else remove(b); }), new LinearLayout.LayoutParams(0, -2, 1));
-        card.addView(row, below(10));
-        card.addView(button("Voir sur la carte", Color.WHITE, INK, () -> openMap(b.address)), below(10));
-        Switch alert = toggle("M'alerter si elle s'éloigne", 16);
+        row.addView(ui.button("Localiser", false, () -> openMap(b.address)), ui.share(true));
+        row.addView(ui.button("Modifier", false, () -> edit(b)), ui.share(false));
+        if (b.ready || b.connecting) row.addView(ui.button("Déconnecter", false, b::disconnect), ui.share(false));
+        card.addView(row, ui.below(8));
+
+        Switch alert = ui.toggle("M'alerter si elle s'éloigne", 15);
         alert.setChecked(Veille.alerts(this, b.address));
         alert.setOnCheckedChangeListener((v, on) -> saved.edit().putBoolean("alerte:" + b.address, on).apply());
-        card.addView(alert, below(6));
+        card.addView(alert, ui.below(6));
         showPlaces();
     }
 
-    private void rename(Beacon b) {
+    private void edit(Beacon b) {
+        LinearLayout form = ui.column();
+        form.setPadding(ui.dp(24), ui.dp(12), ui.dp(24), 0);
         EditText field = new EditText(this);
         field.setText(b.name);
+        field.setHint("Nom : vélo, voiture…");
         field.setSingleLine();
-        new AlertDialog.Builder(this).setTitle("Nom de la balise").setView(field)
+        form.addView(field);
+        form.addView(ui.text("Couleur de la balise", 14, R.color.doux), ui.below(14));
+        LinearLayout row = new LinearLayout(this);
+        int[] chosen = {Ui.colorOf(saved, b.address)};
+        ImageView[] pictures = new ImageView[Ui.COLORS.length];
+        Runnable mark = () -> {
+            for (int i = 0; i < pictures.length; i++) {
+                pictures[i].setBackground(i == chosen[0] ? ui.rounded(R.color.teinte, 16) : null);
+                pictures[i].setSelected(i == chosen[0]);
+            }
+        };
+        for (int i = 0; i < pictures.length; i++) {
+            int index = i;
+            pictures[i] = new ImageView(this);
+            pictures[i].setImageResource(Ui.PICTURES[i]);
+            pictures[i].setContentDescription("Balise " + Ui.COLORS[i]);
+            pictures[i].setPadding(ui.dp(6), ui.dp(6), ui.dp(6), ui.dp(6));
+            pictures[i].setOnClickListener(v -> { chosen[0] = index; mark.run(); });
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(ui.dp(68), ui.dp(68));
+            p.setMarginEnd(ui.dp(8));
+            row.addView(pictures[i], p);
+        }
+        mark.run();
+        form.addView(row, ui.below(6));
+        new AlertDialog.Builder(this).setTitle("Modifier la balise").setView(form)
                 .setPositiveButton("Enregistrer", (d, w) -> {
                     String s = field.getText().toString().trim();
-                    if (s.isEmpty()) return;
-                    b.name = s;
-                    saved.edit().putString("nom:" + b.address, s).apply();
+                    if (!s.isEmpty()) b.name = s;
+                    saved.edit().putString("nom:" + b.address, b.name).putInt("couleur:" + b.address, chosen[0]).apply();
                     changed(b);
-                }).setNegativeButton("Annuler", null).show();
+                }).setNegativeButton("Annuler", null).setNeutralButton("Retirer", (d, w) -> remove(b)).show();
     }
 
     private void remove(Beacon b) {
@@ -334,7 +361,9 @@ public class MainActivity extends Activity implements Beacon.Listener {
                     beacons.remove(b.address);
                     list.removeView(cards.remove(b.address));
                     saved.edit().putStringSet("adresses", new HashSet<>(beacons.keySet()))
-                            .remove("nom:" + b.address).remove("alerte:" + b.address).apply();
+                            .remove("nom:" + b.address).remove("alerte:" + b.address).remove("couleur:" + b.address).apply();
+                    states.remove(b.address);
+                    empty.setVisibility(beacons.isEmpty() ? View.VISIBLE : View.GONE);
                     places.remove(b.address);
                     Positions.forget(this, b.address);
                     if (Veille.current != null) Veille.current.reload();
@@ -422,7 +451,7 @@ public class MainActivity extends Activity implements Beacon.Listener {
             seen.clear();
             showOthers.setVisibility(View.GONE);
             scanning = true;
-            search.setText("Arrêter la recherche");
+            search.setText("Arrêter");
             message("Recherche en cours…");
             scanner.startScan(null, new ScanSettings.Builder()
                     .setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build(), scanCallback);
@@ -438,7 +467,7 @@ public class MainActivity extends Activity implements Beacon.Listener {
         main.removeCallbacks(scanEnd);
         BluetoothLeScanner scanner = adapter.getBluetoothLeScanner();
         if (scanner != null) scanner.stopScan(scanCallback);
-        search.setText("Rechercher mes balises");
+        search.setText("Rechercher");
         showOthers.setVisibility(others.isEmpty() ? View.GONE : View.VISIBLE);
         int found = seen.size();
         message(found > 0 ? "Recherche terminée : " + found + (found > 1 ? " balises détectées." : " balise détectée.")
