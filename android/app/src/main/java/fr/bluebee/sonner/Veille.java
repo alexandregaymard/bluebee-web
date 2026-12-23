@@ -118,6 +118,7 @@ public class Veille extends Service {
         for (String a : addresses) added |= presences.putIfAbsent(a, new Presence()) == null;
         if (added) stopScan(); // Les filtres doivent inclure la nouvelle balise.
         tick();
+        Positions.changed();
     }
 
     @Override public void onDestroy() {

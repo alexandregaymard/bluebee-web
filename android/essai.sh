@@ -83,6 +83,8 @@ photo carte
 adb shell input keyevent KEYCODE_HOME
 adb shell cmd uimode night yes
 ouvrir
+adb shell input keyevent KEYCODE_BACK # Quitte la carte.
+sleep 2
 photo balise-sombre
 tap 'Carte'
 sleep 12
@@ -92,9 +94,13 @@ sleep 1
 tap 'Guide'
 sleep 3
 photo guide-sombre
+# Les trois balises se taisent en même temps, écran éteint : il faut trois alertes.
+for n in 0 1 2; do essai --ei balise $n; done; sleep 21
+for n in 0 1 2; do essai --ei balise $n; done
 adb shell input keyevent KEYCODE_HOME
 adb shell input keyevent KEYCODE_SLEEP
-sleep 100
+sleep 110
+adb logcat -b events -d | grep notification_ > "$out/evenements.txt"
 adb shell dumpsys notification --noredact > "$out/notifications.txt"
 adb shell input keyevent KEYCODE_WAKEUP
 adb shell wm dismiss-keyguard
@@ -115,4 +121,4 @@ adb logcat -d > "$out/logcat.txt"
 adb shell run-as $app cat shared_prefs/positions.xml > "$out/positions.xml"
 ! grep -q "FATAL EXCEPTION" "$out/logcat.txt"
 test "$(grep -c '<string name="02:' "$out/positions.xml")" = 3
-grep -q "Vélo n'est plus à portée" "$out/notifications.txt"
+for nom in Vélo Voiture Clés; do grep -q "$nom n'est plus à portée" "$out/notifications.txt"; done

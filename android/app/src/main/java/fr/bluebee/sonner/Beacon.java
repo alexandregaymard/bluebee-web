@@ -144,7 +144,7 @@ class Beacon {
         wanted = -1;
         listener.log(name + " : déconnectée (code " + status + ")");
         listener.message(wasConnecting
-                ? name + " ne répond pas. Rapprochez-vous, et déconnectez-la de nRF Connect si elle y est ouverte."
+                ? name + " ne répond pas. Rapprochez-vous, et déconnectez-la de toute autre application Bluetooth."
                 : "Liaison perdue avec " + name + ".");
     }
 

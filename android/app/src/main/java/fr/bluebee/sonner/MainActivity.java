@@ -471,7 +471,7 @@ public class MainActivity extends Activity implements Beacon.Listener {
         showOthers.setVisibility(others.isEmpty() ? View.GONE : View.VISIBLE);
         int found = seen.size();
         message(found > 0 ? "Recherche terminée : " + found + (found > 1 ? " balises détectées." : " balise détectée.")
-                : "Aucune balise Bluebee détectée. Rechargez-la, appuyez sur son bouton, et déconnectez-la de nRF Connect.");
+                : "Aucune balise Bluebee détectée. Rechargez-la, appuyez sur son bouton, et déconnectez-la de toute autre application.");
     }
 
     private final ScanCallback scanCallback = new ScanCallback() {
