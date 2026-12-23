@@ -1,0 +1,7 @@
+<resources>
+    <style name="Theme" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:colorPrimary">#1B4FC4</item>
+        <item name="android:colorAccent">#1B4FC4</item>
+        <item name="android:statusBarColor">#1B4FC4</item>
+    </style>
+</resources>
