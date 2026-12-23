@@ -86,6 +86,8 @@ ouvrir
 adb shell input keyevent KEYCODE_BACK # Quitte la carte.
 sleep 2
 photo balise-sombre
+# Rouvrir l'application ne doit pas effacer une alerte en attente.
+adb shell dumpsys notification --noredact | grep -q "Clés n'est plus à portée"
 tap 'Carte'
 sleep 12
 photo carte-sombre

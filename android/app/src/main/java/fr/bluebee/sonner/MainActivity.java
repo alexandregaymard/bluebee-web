@@ -78,7 +78,7 @@ public class MainActivity extends Activity implements Beacon.Listener {
             return;
         }
         for (String address : new TreeSet<>(saved.getStringSet("adresses", new HashSet<>()))) {
-            add(address, "Balise");
+            show(address, "Balise"); // Sans réécrire la liste : la surveillance la lit en même temps.
         }
         message("");
     }
@@ -257,18 +257,23 @@ public class MainActivity extends Activity implements Beacon.Listener {
         d.show();
     }
 
+    /** Ajoute une balise qui vient d'être trouvée. */
     private void add(String address, String defaultName) {
         if (beacons.containsKey(address)) return;
+        show(address, defaultName);
+        saved.edit().putStringSet("adresses", new HashSet<>(beacons.keySet()))
+                .putString("nom:" + address, beacons.get(address).name).apply();
+        if (Veille.current != null) Veille.current.reload();
+    }
+
+    private void show(String address, String defaultName) {
         Beacon b = new Beacon(this, adapter, address, saved.getString("nom:" + address, defaultName), this);
         beacons.put(address, b);
-        saved.edit().putStringSet("adresses", new HashSet<>(beacons.keySet()))
-                .putString("nom:" + address, b.name).apply();
         LinearLayout card = ui.card();
         cards.put(address, card);
         list.addView(card, ui.below(14));
         empty.setVisibility(View.GONE);
         changed(b);
-        if (Veille.current != null) Veille.current.reload();
     }
 
     @Override public void changed(Beacon b) {
