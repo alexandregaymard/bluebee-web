@@ -13,7 +13,13 @@ haut() { adb shell input swipe $((w/2)) $((h*3/10)) $((w/2)) $((h*9/10)) 200; sl
 adb shell am start -W -n $app/.MainActivity
 sleep 4
 adb exec-out screencap -p > "$out/accueil.png"
-trap 'adb shell dumpsys activity exit-info $app > "$out/arrets.txt"; adb exec-out screencap -p > "$out/echec.png"; adb shell cat /sdcard/ui.xml > "$out/echec.xml"; adb logcat -d > "$out/logcat.txt"' ERR
+echec() {
+  set +e
+  timeout 20 adb logcat -b all -d > "$out/logcat.txt"
+  timeout 20 adb exec-out screencap -p > "$out/echec.png"
+  timeout 20 adb shell cat /sdcard/ui.xml > "$out/echec.xml"
+}
+trap echec ERR
 tap() { # touche l'élément portant ce texte, en attendant qu'il s'affiche
   local point=
   for essai in 1 2 3 4 5 6; do
