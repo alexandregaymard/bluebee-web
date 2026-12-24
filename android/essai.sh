@@ -18,6 +18,7 @@ echec() {
   timeout 20 adb logcat -b all -d > "$out/logcat.txt"
   timeout 20 adb exec-out screencap -p > "$out/echec.png"
   timeout 20 adb shell cat /sdcard/ui.xml > "$out/echec.xml"
+  exit 1
 }
 trap echec ERR
 tap() { # touche l'élément portant ce texte, en attendant qu'il s'affiche
@@ -122,8 +123,10 @@ adb shell cmd uimode night no
 sleep 3
 photo alerte
 adb shell cmd statusbar collapse
-adb shell am start -W -n $app/.MainActivity
-sleep 2
+# Un appui a pu ouvrir une alerte affichée en haut de l'écran : retour à l'accueil de l'application.
+adb shell input keyevent KEYCODE_BACK; sleep 1
+adb shell input keyevent KEYCODE_BACK; sleep 1
+ouvrir
 tap 'Guide'
 sleep 3
 photo guide
