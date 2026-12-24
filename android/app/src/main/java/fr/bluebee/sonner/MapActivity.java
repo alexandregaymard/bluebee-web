@@ -25,6 +25,8 @@ import java.util.TreeSet;
 /** Carte des dernières positions. Seul écran qui utilise Internet, pour le fond de carte OpenStreetMap. */
 public class MapActivity extends Activity {
     static final String ADDRESS = "adresse";
+    /** Valeur d'ADDRESS qui centre la carte sur la maison. */
+    static final String HOME = "maison";
     private static final String HOST = "appassets.androidplatform.net";
 
     private final Runnable refresh = this::refresh;
@@ -118,7 +120,10 @@ public class MapActivity extends Activity {
                 all.put(o);
             }
             JSONObject me = here == null ? null : new JSONObject().put("lat", here.getLatitude()).put("lon", here.getLongitude());
-            web.evaluateJavascript("afficher(" + all + "," + me + "," + (focus == null ? "null" : JSONObject.quote(focus)) + ")", null);
+            Positions.Home h = Positions.home(this);
+            JSONObject home = h == null ? null : new JSONObject().put("lat", h.lat).put("lon", h.lon)
+                    .put("rayon", h.radius).put("nom", h.name);
+            web.evaluateJavascript("afficher(" + all + "," + me + "," + (focus == null ? "null" : JSONObject.quote(focus)) + "," + home + ")", null);
             focus = null;
         } catch (JSONException e) {
             Journal.add("Carte : " + e.getMessage());

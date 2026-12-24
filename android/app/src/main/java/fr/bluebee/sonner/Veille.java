@@ -43,6 +43,7 @@ public class Veille extends Service {
     private static final long TICK_MS = 10_000;
     /** Android bride les recherches trop longues : on relance avant. */
     private static final long SCAN_RESTART_MS = 8 * 60_000, SCAN_RETRY_MS = 30_000;
+    private static final long CHECK_TIMEOUT_MS = 60_000, CHECK_RETRY_MS = 3_600_000;
     private static final long STILL_MS = 3 * 60_000;
 
     static Veille current;
@@ -58,6 +59,9 @@ public class Veille extends Service {
     private String status = "";
     private Location anchor;
     private long anchorAt;
+    private final Map<String, Long> checked = new HashMap<>();
+    private Beacon checking;
+    private long checkingAt;
 
     static boolean wanted(Context c) { return prefs(c).getBoolean("veille", false); }
 
@@ -123,6 +127,7 @@ public class Veille extends Service {
 
     @Override public void onDestroy() {
         current = null;
+        if (checking != null) checking.close();
         Positions.changed();
         main.removeCallbacksAndMessages(null);
         stopScan();
@@ -148,7 +153,7 @@ public class Veille extends Service {
         for (Map.Entry<String, Presence> e : presences.entrySet()) {
             String address = e.getKey();
             Presence p = e.getValue();
-            if (Positions.connected.contains(address)) seen(address);
+            if (Positions.isConnected(address)) seen(address);
             else if (!listening) p.reset();
             if (p.left(now)) left(address);
             if (p.near) near++;
@@ -166,10 +171,37 @@ public class Veille extends Service {
         } else {
             locator.start(true, 15_000);
         }
+        checkBattery(adapter, listening, now);
         Positions.flush(this);
         show(problem != null ? problem : !listening ? "Android refuse la recherche, nouvel essai…"
                 : near + " sur " + presences.size() + " à portée");
         main.postDelayed(ticking, TICK_MS);
+    }
+
+    /** Une fois par jour, se connecte brièvement à chaque balise proche pour lire sa batterie. */
+    private void checkBattery(BluetoothAdapter adapter, boolean listening, long now) {
+        if (checking != null) {
+            if (now - checkingAt > CHECK_TIMEOUT_MS) checking.close();
+            if (checking.connecting || checking.ready) return;
+            checking = null;
+        }
+        if (!listening || !Batterie.enabled(this)) return;
+        for (Map.Entry<String, Presence> e : presences.entrySet()) {
+            String address = e.getKey();
+            Long tried = checked.get(address);
+            if (!e.getValue().near || Positions.isConnected(address) || !Batterie.due(this, address)
+                    || tried != null && now - tried < CHECK_RETRY_MS) continue;
+            checked.put(address, now);
+            checkingAt = now;
+            checking = new Beacon(this, adapter, address, name(address), new Beacon.Listener() {
+                @Override public void changed(Beacon b) { if (b.ready && b.battery >= 0) b.disconnect(); }
+                @Override public void message(String text) { }
+                @Override public void log(String text) { Journal.add(text); }
+            });
+            checking.batteryOnly = true;
+            checking.connect();
+            return;
+        }
     }
 
     private final Runnable ticking = this::tick;
@@ -214,7 +246,8 @@ public class Veille extends Service {
                 .setSmallIcon(R.drawable.abeille)
                 .setColor(getColor(R.color.primaire))
                 .setContentTitle(name(address) + " n'est plus à portée")
-                .setContentText("Touchez pour voir sa dernière position.")
+                .setContentText(Batterie.low(this, address) ? "Sa batterie était faible. Touchez pour voir sa dernière position."
+                        : "Touchez pour voir sa dernière position.")
                 .setCategory(Notification.CATEGORY_REMINDER)
                 .setAutoCancel(true)
                 .setContentIntent(PendingIntent.getActivity(this, address.hashCode(), map,

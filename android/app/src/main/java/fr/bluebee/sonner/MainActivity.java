@@ -26,6 +26,7 @@ import android.view.Gravity;
 import android.view.View;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -134,6 +135,14 @@ public class MainActivity extends Activity implements Beacon.Listener {
         title.setPadding(ui.dp(10), 0, 0, 0);
         head.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
         head.addView(ui.button("Guide", false, this::openGuide), new LinearLayout.LayoutParams(-2, -2));
+        ImageButton settings = new ImageButton(this);
+        settings.setImageResource(R.drawable.reglages);
+        settings.setContentDescription("Réglages");
+        settings.setBackground(ui.rounded(R.color.teinte, 24));
+        settings.setOnClickListener(v -> openSettings());
+        LinearLayout.LayoutParams square = new LinearLayout.LayoutParams(ui.dp(48), ui.dp(48));
+        square.setMarginStart(ui.dp(8));
+        head.addView(settings, square);
         body.addView(head);
 
         message = ui.text("", 15, R.color.encre);
@@ -199,7 +208,7 @@ public class MainActivity extends Activity implements Beacon.Listener {
         box.addView(watch);
         box.addView(ui.text("Même écran éteint, enregistre la position des balises proches et vous prévient "
                 + "quand l'une d'elles n'est plus captée depuis 1 min 30.", 14, R.color.doux));
-        home = ui.button("", false, this::editHome);
+        home = ui.button("", false, this::openSettings);
         box.addView(home, ui.below(12));
         return box;
     }
@@ -208,18 +217,23 @@ public class MainActivity extends Activity implements Beacon.Listener {
         startActivity(new Intent(this, MapActivity.class).putExtra(MapActivity.ADDRESS, address));
     }
 
+    private void openSettings() { startActivity(new Intent(this, SettingsActivity.class)); }
+
     private void openGuide() { startActivity(new Intent(this, GuideActivity.class)); }
 
     private void showPlaces() {
         for (Beacon b : beacons.values()) {
             Positions.Place p = Positions.get(this, b.address);
             places.get(b.address).setText(p == null ? "Position pas encore enregistrée" : "Vue " + Positions.describe(p));
+            int battery = Batterie.level(this, b.address);
             Boolean near = Veille.current == null ? null : Veille.current.isNear(b.address);
             states.get(b.address).setText((b.connecting ? "Connexion…" : b.ready ? "Connectée"
                     : near == null ? "Non connectée" : near ? "À portée" : "Hors de portée")
-                    + (b.battery < 0 ? "" : " · Batterie " + b.battery + " %"));
+                    + (battery < 0 ? "" : " · Batterie " + battery + " %"));
+            if (Batterie.low(this, b.address)) states.get(b.address).append(", à recharger");
         }
-        home.setText(Positions.hasHome(this) ? "Silence à la maison : activé" : "Ne pas alerter à la maison");
+        Positions.Home h = Positions.home(this);
+        home.setText(h == null ? "Ne pas alerter à la maison" : "Silence à la maison : " + h.radius + " m");
     }
 
     // --- Surveillance ---
@@ -239,22 +253,6 @@ public class MainActivity extends Activity implements Beacon.Listener {
             Veille.start(this);
             watch.setChecked(true);
         });
-    }
-
-    /** Un objet resté à la maison ne déclenche pas d'alerte. */
-    private void editHome() {
-        boolean known = Positions.hasHome(this);
-        AlertDialog.Builder d = new AlertDialog.Builder(this).setTitle("Silence à la maison")
-                .setMessage("Une balise vue pour la dernière fois à moins de " + Positions.HOME_RADIUS_M
-                        + " m de chez vous ne déclenche pas d'alerte. Êtes-vous à la maison en ce moment ?")
-                .setPositiveButton(known ? "Remplacer par ici" : "Oui, enregistrer", (x, w) -> allowed(() -> {
-                    locator.start(true, 10_000);
-                    message(Positions.setHomeHere(this) ? "Maison enregistrée." : "Position pas encore assez précise. Réessayez dans quelques secondes.");
-                    showPlaces();
-                }))
-                .setNegativeButton("Annuler", null);
-        if (known) d.setNeutralButton("Désactiver", (x, w) -> { Positions.clearHome(this); showPlaces(); });
-        d.show();
     }
 
     /** Ajoute une balise qui vient d'être trouvée. */
@@ -370,6 +368,7 @@ public class MainActivity extends Activity implements Beacon.Listener {
                     states.remove(b.address);
                     empty.setVisibility(beacons.isEmpty() ? View.VISIBLE : View.GONE);
                     places.remove(b.address);
+                    Batterie.forget(this, b.address);
                     Positions.forget(this, b.address);
                     if (Veille.current != null) Veille.current.reload();
                 }).setNegativeButton("Annuler", null).show();

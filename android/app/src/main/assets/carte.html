@@ -26,6 +26,7 @@ body{display:flex;flex-direction:column;font:16px Roboto,sans-serif;color:var(--
 .leaflet-container .leaflet-control-attribution{margin:0 18px 8px 0;padding:2px 8px;border-radius:10px}
 .leaflet-container a{color:var(--primaire)}
 .leaflet-popup-content a{display:inline-block;padding:10px 0 2px;font-weight:700}
+.maison{box-sizing:border-box;padding:6px;border-radius:50%;background:#1f9d6b;border:2px solid #fff;box-shadow:0 2px 4px #0006}
 .repere svg{width:48px;height:48px;filter:drop-shadow(0 2px 3px #0008)}
 </style>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="abeille" viewBox="35 197 800 800"><rect x="140" y="302" width="590" height="590" rx="90" transform="rotate(45 435 597)" fill="var(--b)" stroke="var(--l)" stroke-width="24"/><g fill="var(--a)"><path d="M465,592 C440,545 428,490 436,445 C443,408 505,398 530,441 C556,410 612,420 609,466 C604,510 520,555 465,592 Z"/><path d="M313,552 C345,542 382,555 386,592 C390,630 358,670 318,672 C285,672 270,645 275,612 C279,582 292,560 313,552 Z"/><path d="M380,586 L430,592 C418,635 398,668 366,693 C358,680 355,660 358,648 C380,634 394,612 396,588 Z"/><path d="M466,604 C486,612 504,626 519,642 C508,694 478,742 434,771 C412,760 392,744 378,726 C420,700 452,655 466,604 Z"/><path d="M540,672 C566,704 580,745 564,768 C548,790 500,788 465,779 C502,752 528,716 540,672 Z"/></g><path d="M311,550 C303,508 274,480 243,483 M307,553 C292,522 262,508 236,520" fill="none" stroke="var(--a)" stroke-width="12" stroke-linecap="round"/></symbol></svg>
@@ -44,8 +45,10 @@ function dessin(couleur) {
   return `<svg style="--b:${b};--a:${a};--l:${l}" aria-hidden="true"><use href="#abeille"/></svg>`;
 }
 const icone = couleur => L.divIcon({className: 'repere', html: dessin(couleur), iconSize: [48, 48], iconAnchor: [24, 24], popupAnchor: [0, -20]});
+const iconeMaison = L.divIcon({className: 'maison', iconSize: [36, 36], iconAnchor: [18, 18], popupAnchor: [0, -16],
+  html: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4 4 11h2v8h4v-5h4v5h4v-8h2z" fill="#fff"/></svg>'});
 const reperes = new Map(), liste = document.getElementById('liste');
-let moi, cadree = false, choisie = null;
+let moi, chez, cadree = false, choisie = null;
 
 function element(nom, texte) {
   const e = document.createElement(nom);
@@ -62,7 +65,7 @@ function choisir(id) {
 }
 
 // Appelée par l'application à chaque nouvelle position.
-function afficher(balises, position, cible) {
+function afficher(balises, position, cible, maison) {
   liste.replaceChildren();
   const presentes = new Set();
   for (const b of balises) {
@@ -98,12 +101,20 @@ function afficher(balises, position, cible) {
   }
   for (const [id, r] of reperes) if (!presentes.has(id)) { r.repere.remove(); r.cercle.remove(); reperes.delete(id); }
   if (!balises.length) liste.append(element('span', 'Aucune balise enregistrée. Lancez d’abord une recherche.'));
+  if (chez) { chez.repere.remove(); chez.zone.remove(); chez = null; }
+  if (maison) {
+    const lieu = [maison.lat, maison.lon], bulle = document.createElement('div');
+    bulle.append(element('b', 'Maison'), element('div', maison.nom), element('div', 'Pas d’alerte à moins de ' + maison.rayon + ' m'));
+    chez = {zone: L.circle(lieu, {radius: maison.rayon, color: '#1f9d6b', weight: 2, dashArray: '6 6', fillOpacity: .08, interactive: false}).addTo(carte),
+      repere: L.marker(lieu, {icon: iconeMaison, title: 'Maison', zIndexOffset: -500}).bindPopup(bulle).addTo(carte)};
+  }
   if (position) {
     if (!moi) moi = L.circleMarker([0, 0], {radius: 7, color: '#fff', weight: 3, fillColor: '#111a30', fillOpacity: 1}).bindPopup('Vous êtes ici');
     moi.setLatLng([position.lat, position.lon]).addTo(carte);
   }
   carte.invalidateSize(); // La liste a pu changer de hauteur.
-  if (cible && reperes.has(cible)) { cadree = true; choisir(cible); }
+  if (cible === 'maison' && chez) { cadree = true; carte.fitBounds(L.latLng(maison.lat, maison.lon).toBounds(maison.rayon * 2.6), {animate: false}); }
+  else if (cible && reperes.has(cible)) { cadree = true; choisir(cible); }
   else if (!cadree && reperes.size) {
     cadree = true;
     carte.fitBounds(L.latLngBounds([...reperes.values()].map(r => r.repere.getLatLng())), {maxZoom: 17, padding: [50, 50], animate: false});

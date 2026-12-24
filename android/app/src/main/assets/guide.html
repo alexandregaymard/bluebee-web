@@ -39,7 +39,7 @@ dd{margin:0 0 12px;color:var(--doux)}
 
 <section>
 <h2>La faire sonner</h2>
-<p>Touchez <b>Faire sonner</b>. Le téléphone se connecte en quelques secondes, s'il est à portée de Bluetooth. Touchez <b>Arrêter la sonnerie</b> une fois l'objet retrouvé, puis <b>Déconnecter</b> pour ménager sa batterie.</p>
+<p>Touchez <b>Faire sonner</b>. Le téléphone se connecte en quelques secondes, s'il est à portée de Bluetooth. La balise sonne par petites séries jusqu'à ce que vous touchiez <b>Arrêter la sonnerie</b>, ou pendant 2 minutes au plus. Touchez ensuite <b>Déconnecter</b> pour ménager sa batterie.</p>
 </section>
 
 <section>
@@ -52,7 +52,13 @@ dd{margin:0 0 12px;color:var(--doux)}
 <h2>Être prévenu d'un oubli</h2>
 <p>Activez <b>Surveillance</b>. Écran éteint, le téléphone note la position des balises proches. Il vous alerte quand l'une d'elles n'est plus captée depuis 1 min 30.</p>
 <picture><source srcset="guide/alerte-sombre.webp" media="(prefers-color-scheme:dark)"><img src="guide/alerte.webp" alt="La notification d'une balise hors de portée"></picture>
-<p><b>Ne pas alerter à la maison</b> évite une alerte quand l'objet reste chez vous.</p>
+<p>Pour ne pas être alerté quand l'objet reste chez vous, ouvrez <b>Réglages</b>, en haut à droite, et cherchez votre adresse.</p>
+<picture><source srcset="guide/reglages-sombre.webp" media="(prefers-color-scheme:dark)"><img src="guide/reglages.webp" alt="Le réglage de la maison, avec l'adresse et la distance"></picture>
+</section>
+
+<section>
+<h2>Surveiller sa batterie</h2>
+<p>Le niveau s'affiche sous le nom de la balise. À 20 % ou moins, une notification vous demande de la recharger. Il est lu à chaque connexion et, si la surveillance est active, une fois par jour.</p>
 </section>
 
 <section>
@@ -61,7 +67,7 @@ dd{margin:0 0 12px;color:var(--doux)}
 <dt>La balise n'apparaît pas</dt><dd>Rechargez-la, rapprochez-la et déconnectez-la de toute autre application Bluetooth.</dd>
 <dt>Le téléphone a redémarré</dt><dd>Ouvrez l'application une fois : la surveillance reprend.</dd>
 <dt>La batterie du téléphone baisse</dt><dd>La surveillance consomme davantage tant qu'une balise est proche. Coupez-la quand elle ne sert pas.</dd>
-<dt>Et mes données ?</dt><dd>Les positions restent dans le téléphone. Seule la carte utilise Internet : OpenStreetMap reçoit alors la zone que vous affichez.</dd>
+<dt>Et mes données ?</dt><dd>Les positions restent dans le téléphone. La carte utilise Internet : OpenStreetMap reçoit alors la zone que vous affichez. L'adresse cherchée dans les réglages passe par le service de recherche d'Android, en général celui de Google.</dd>
 </dl>
 </section>
 </html>

@@ -23,6 +23,8 @@ public class Essai extends BroadcastReceiver {
                 e.putString("nom:" + address(n), NAMES[n]).putInt("couleur:" + address(n), n);
             }
             e.putStringSet("adresses", all).commit();
+        } else if (i.hasExtra("batterie")) {
+            Batterie.record(c, address(i.getIntExtra("balise", 0)), i.getIntExtra("batterie", 0));
         } else if (Veille.current != null) {
             Veille.current.seen(address(i.getIntExtra("balise", 0)));
         }

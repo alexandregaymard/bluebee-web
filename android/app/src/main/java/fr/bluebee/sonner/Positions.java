@@ -30,16 +30,19 @@ class Positions {
     private static final long MATCH_MS = 30_000;
     private static final float MAX_ACCURACY_M = 500;
 
-    static final int HOME_RADIUS_M = 100;
-
     static final Set<Runnable> listeners = new LinkedHashSet<>();
     /** Balises connectées : elles ne s'annoncent plus, mais elles sont forcément à portée. */
-    static final Set<String> connected = new HashSet<>();
+    static final Set<Beacon> connected = new HashSet<>();
 
     private static final Map<String, Place> places = new HashMap<>();
     private static final Map<String, Long> sightings = new HashMap<>();
     private static final Set<String> unsaved = new HashSet<>();
     private static Location lastFix;
+
+    static boolean isConnected(String address) {
+        for (Beacon b : connected) if (b.address.equals(address)) return true;
+        return false;
+    }
 
     private static SharedPreferences store(Context c) {
         return c.getApplicationContext().getSharedPreferences("positions", Context.MODE_PRIVATE);
@@ -73,7 +76,7 @@ class Positions {
         if (!l.hasAccuracy() || l.getAccuracy() > MAX_ACCURACY_M || age(l) > MATCH_MS) return;
         lastFix = l;
         long now = SystemClock.elapsedRealtime();
-        for (String a : connected) sightings.put(a, now);
+        for (Beacon b : connected) sightings.put(b.address, now);
         boolean any = false;
         for (Map.Entry<String, Long> e : sightings.entrySet()) {
             if (now - e.getValue() < MATCH_MS) any |= update(c, e.getKey(), l);
@@ -105,27 +108,50 @@ class Positions {
 
     // --- Maison ---
 
-    private static final String HOME = "maison";
+    static class Home {
+        double lat, lon;
+        int radius;
+        String name;
+    }
 
-    static boolean hasHome(Context c) { return store(c).contains(HOME); }
+    private static final int HOME_RADIUS_M = 100;
 
-    static void clearHome(Context c) { store(c).edit().remove(HOME).apply(); }
+    /** Maison enregistrée, ou null. */
+    static Home home(Context c) {
+        SharedPreferences s = store(c);
+        String at = s.getString("maison", null);
+        if (at == null) return null;
+        String[] v = at.split(",");
+        Home h = new Home();
+        h.lat = Double.parseDouble(v[0]);
+        h.lon = Double.parseDouble(v[1]);
+        h.radius = s.getInt("maison.rayon", HOME_RADIUS_M);
+        h.name = s.getString("maison.nom", "position choisie sur place");
+        return h;
+    }
+
+    static void setHome(Context c, double lat, double lon, String name) {
+        store(c).edit().putString("maison", lat + "," + lon).putString("maison.nom", name).apply();
+    }
+
+    static void setHomeRadius(Context c, int metres) { store(c).edit().putInt("maison.rayon", metres).apply(); }
+
+    static void clearHome(Context c) { store(c).edit().remove("maison").remove("maison.nom").apply(); }
 
     /** Renvoie faux si la position actuelle est inconnue ou trop vague. */
     static boolean setHomeHere(Context c) {
         if (lastFix == null || age(lastFix) > 2 * 60_000 || lastFix.getAccuracy() > HOME_RADIUS_M) return false;
-        store(c).edit().putString(HOME, lastFix.getLatitude() + "," + lastFix.getLongitude()).apply();
+        setHome(c, lastFix.getLatitude(), lastFix.getLongitude(), "position choisie sur place");
         return true;
     }
 
     static boolean atHome(Context c, String address) {
         Place p = get(c, address);
-        String s = store(c).getString(HOME, null);
-        if (p == null || s == null) return false;
-        String[] v = s.split(",");
+        Home h = home(c);
+        if (p == null || h == null) return false;
         float[] d = new float[1];
-        Location.distanceBetween(p.lat, p.lon, Double.parseDouble(v[0]), Double.parseDouble(v[1]), d);
-        return d[0] <= HOME_RADIUS_M;
+        Location.distanceBetween(p.lat, p.lon, h.lat, h.lon, d);
+        return d[0] <= h.radius;
     }
 
     static void changed() {

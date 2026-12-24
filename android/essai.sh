@@ -6,6 +6,8 @@ app=fr.bluebee.sonner
 adb install -r android/app/build/outputs/apk/debug/app-debug.apk
 adb logcat -c
 read -r w h < <(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1 | tr x ' ')
+# « ! grep » n'arrête pas un script bash -e : d'où cette fonction.
+absent() { if grep -q "$1" "$2"; then echo "Trouvé à tort : $1"; false; fi; }
 bas() { adb shell input swipe $((w/2)) $((h*8/10)) $((w/2)) $((h/10)) 200; sleep 1; }
 haut() { adb shell input swipe $((w/2)) $((h*3/10)) $((w/2)) $((h*9/10)) 200; sleep 1; }
 adb shell am start -W -n $app/.MainActivity
@@ -47,7 +49,7 @@ sleep 1
 adb exec-out screencap -p > "$out/recherche.png"
 adb logcat -d > "$out/logcat.txt"
 adb shell pidof $app
-! grep -q "FATAL EXCEPTION" "$out/logcat.txt"
+absent "FATAL EXCEPTION" "$out/logcat.txt"
 
 # Surveillance, position, carte et alerte, avec trois balises simulées à trois endroits.
 photo() { adb exec-out screencap -p > "$out/$1.png"; }
@@ -119,8 +121,61 @@ sleep 2
 tap 'Guide'
 sleep 3
 photo guide
+# Batterie : 15 % alerte, 80 % efface l'alerte.
+essai --ei balise 1 --ei batterie 15
+sleep 2
+adb shell dumpsys notification --noredact | grep -q "Voiture : batterie faible (15 %)"
+adb shell input keyevent KEYCODE_BACK
+sleep 1
+photo batterie
+essai --ei balise 1 --ei batterie 80
+sleep 2
+adb shell dumpsys notification --noredact > "$out/notifications-batterie.txt"
+absent "Voiture : batterie faible" "$out/notifications-batterie.txt"
+
+# Maison : par l'adresse, puis à la position actuelle. Aucune alerte ne doit partir.
+adb shell am start -W -n $app/.MainActivity
+bas; bas; bas
+tap 'Ne pas alerter à la maison'
+sleep 2
+photo reglages-vide
+tap "Adresse, code postal, ville"
+adb shell input text '5%sAvenue%sAnatole%sFrance%s75007%sParis'
+adb shell input keyevent KEYCODE_BACK
+sleep 1
+tap "Chercher l'adresse"
+sleep 8
+photo adresses
+adb shell uiautomator dump /sdcard/ui.xml >/dev/null || true
+if adb shell cat /sdcard/ui.xml | grep -q 'text="Votre maison"'; then
+  adb shell input tap $((w/2)) $((h/2))
+  sleep 1
+  photo reglages
+  adb shell cmd uimode night yes; sleep 3
+  photo reglages-sombre
+  adb shell cmd uimode night no; sleep 3
+  bas
+  tap 'Voir sur la carte'
+  sleep 10
+  photo maison
+  adb shell input keyevent KEYCODE_BACK
+  sleep 1
+  haut
+fi
+ici 2.2920 48.8620
+tap 'Utiliser ma position actuelle'
+sleep 1
+photo reglages-ici
+for n in 0 1 2; do essai --ei balise $n; done; sleep 21
+for n in 0 1 2; do essai --ei balise $n; done
+adb shell input keyevent KEYCODE_HOME
+adb shell input keyevent KEYCODE_SLEEP
+sleep 110
+adb shell dumpsys notification --noredact > "$out/notifications-maison.txt"
 adb logcat -d > "$out/logcat.txt"
+absent "n'est plus à portée" "$out/notifications-maison.txt"
+test "$(grep -c "Pas d'alerte : dernière position à la maison" "$out/logcat.txt")" -ge 3
 adb shell run-as $app cat shared_prefs/positions.xml > "$out/positions.xml"
-! grep -q "FATAL EXCEPTION" "$out/logcat.txt"
+absent "FATAL EXCEPTION" "$out/logcat.txt"
 test "$(grep -c '<string name="02:' "$out/positions.xml")" = 3
 for nom in Vélo Voiture Clés; do grep -q "$nom n'est plus à portée" "$out/notifications.txt"; done

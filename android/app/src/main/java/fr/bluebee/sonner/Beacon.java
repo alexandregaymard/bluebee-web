@@ -12,6 +12,7 @@ import android.bluetooth.BluetoothProfile;
 import android.content.Context;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayDeque;
@@ -30,6 +31,8 @@ class Beacon {
 
     static final int OFF = 0, SOFT = 1, LOUD = 2;
     private static final int MAX_TRIES = 3;
+    /** La balise se tait d'elle-même après 3 secondes environ : on relance l'ordre tant que l'on cherche. */
+    private static final long RING_REPEAT_MS = 3_000, RING_MAX_MS = 2 * 60_000;
     private static final long OPERATION_TIMEOUT_MS = 10_000;
     private static final UUID IMMEDIATE_ALERT = uuid("1802"), ALERT_LEVEL = uuid("2a06"),
             BATTERY_LEVEL = uuid("2a19"), DEVICE_INFO = uuid("180a"),
@@ -41,6 +44,8 @@ class Beacon {
     int level = OFF;
     boolean connecting;
     boolean ready;
+    /** Connexion de contrôle : lit seulement la batterie, sans rien afficher. */
+    boolean batteryOnly;
 
     private final Context context;
     private final BluetoothAdapter adapter;
@@ -53,6 +58,8 @@ class Beacon {
     private BluetoothGattCharacteristic alert;
     private int wanted = -1;
     private int tries;
+    private long ringUntil;
+    private final Runnable ringAgain = this::ringAgain;
 
     Beacon(Context context, BluetoothAdapter adapter, String address, String name, Listener listener) {
         this.context = context;
@@ -115,13 +122,14 @@ class Beacon {
 
     void close() {
         main.removeCallbacks(operationTimeout);
+        main.removeCallbacks(ringAgain);
         operations.clear();
         operating = false;
         BluetoothGatt old = gatt;
         gatt = null;
         alert = null;
         connecting = ready = false;
-        Positions.connected.remove(address);
+        Positions.connected.remove(this);
         level = OFF;
         if (old != null) {
             old.disconnect();
@@ -143,7 +151,7 @@ class Beacon {
         }
         wanted = -1;
         listener.log(name + " : déconnectée (code " + status + ")");
-        listener.message(wasConnecting
+        if (!batteryOnly) listener.message(wasConnecting
                 ? name + " ne répond pas. Rapprochez-vous, et déconnectez-la de toute autre application Bluetooth."
                 : "Liaison perdue avec " + name + ".");
     }
@@ -156,21 +164,46 @@ class Beacon {
             listener.message(name + " n'a pas de commande de sonnerie standard. Envoyez-moi le journal.");
             return;
         }
+        main.removeCallbacks(ringAgain);
         enqueue(() -> {
-            boolean silent = (alert.getProperties() & BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE) != 0;
-            alert.setWriteType(silent ? BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE
-                    : BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT);
-            alert.setValue(new byte[]{(byte) target});
-            boolean sent = gatt.writeCharacteristic(alert);
+            boolean sent = writeAlert(target);
             if (sent) {
                 level = target;
                 listener.log(name + " : sonnerie " + target);
                 listener.message(target == OFF ? "Arrêt demandé à " + name + "." : name + " doit sonner.");
+                if (target != OFF) {
+                    ringUntil = SystemClock.elapsedRealtime() + RING_MAX_MS;
+                    main.postDelayed(ringAgain, RING_REPEAT_MS);
+                }
             } else {
                 listener.message("La commande n'est pas partie. Réessayez.");
             }
             listener.changed(this);
             return sent;
+        });
+    }
+
+    private boolean writeAlert(int value) {
+        boolean silent = (alert.getProperties() & BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE) != 0;
+        alert.setWriteType(silent ? BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE
+                : BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT);
+        alert.setValue(new byte[]{(byte) value});
+        return gatt.writeCharacteristic(alert);
+    }
+
+    private void ringAgain() {
+        if (!ready || level == OFF) return;
+        if (SystemClock.elapsedRealtime() > ringUntil) {
+            listener.log(name + " : arrêt automatique après " + RING_MAX_MS / 60_000 + " minutes");
+            ring(OFF);
+            return;
+        }
+        // Repasser par l'arrêt : sans changement de valeur, la balise pourrait ignorer l'ordre.
+        enqueue(() -> level != OFF && writeAlert(OFF));
+        enqueue(() -> {
+            if (level == OFF) return false; // Arrêt demandé entre-temps.
+            main.postDelayed(ringAgain, RING_REPEAT_MS);
+            return writeAlert(level);
         });
     }
 
@@ -199,10 +232,17 @@ class Beacon {
     private void discovered() {
         connecting = false;
         ready = true;
-        Positions.connected.add(address);
+        Positions.connected.add(this);
         Positions.sighted(context, address);
         BluetoothGattService ringing = gatt.getService(IMMEDIATE_ALERT);
         alert = ringing == null ? null : ringing.getCharacteristic(ALERT_LEVEL);
+        if (batteryOnly) {
+            BluetoothGattService s = gatt.getService(uuid("180f"));
+            BluetoothGattCharacteristic c = s == null ? null : s.getCharacteristic(BATTERY_LEVEL);
+            if (c == null) close();
+            else enqueue(() -> gatt.readCharacteristic(c));
+            return;
+        }
         sendWanted(); // La sonnerie passe avant les lectures.
         for (BluetoothGattService s : gatt.getServices()) {
             listener.log("Service " + shorten(s.getUuid()));
@@ -251,7 +291,10 @@ class Beacon {
             byte[] v = c.getValue() == null ? new byte[0] : c.getValue().clone();
             post(g, () -> {
                 if (status == BluetoothGatt.GATT_SUCCESS && v.length > 0) {
-                    if (c.getUuid().equals(BATTERY_LEVEL)) battery = v[0] & 0xff;
+                    if (c.getUuid().equals(BATTERY_LEVEL)) {
+                        battery = v[0] & 0xff;
+                        Batterie.record(context, address, battery);
+                    }
                     listener.log("  " + shorten(c.getUuid()) + " = " + hex(v) + "  "
                             + new String(v, StandardCharsets.ISO_8859_1).replaceAll("[^\\x20-\\x7e]", "."));
                     listener.changed(Beacon.this);
