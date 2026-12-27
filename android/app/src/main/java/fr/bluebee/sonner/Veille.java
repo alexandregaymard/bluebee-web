@@ -185,14 +185,14 @@ public class Veille extends Service {
         main.postDelayed(ticking, TICK_MS);
     }
 
-    /** Deux fois par jour, se connecte brièvement à chaque balise proche pour lire sa batterie. */
+    /** Se connecte brièvement à chaque balise proche pour lire sa batterie, quand Batterie.due le demande. */
     private void checkBattery(BluetoothAdapter adapter, boolean listening, long now) {
         if (checking != null) {
             if (now - checkingAt > CHECK_TIMEOUT_MS) checking.close();
             if (checking.connecting || checking.ready) return;
             checking = null;
         }
-        if (!listening || !Batterie.enabled(this)) return;
+        if (!listening) return;
         for (Map.Entry<String, Presence> e : presences.entrySet()) {
             String address = e.getKey();
             Long tried = checked.get(address);

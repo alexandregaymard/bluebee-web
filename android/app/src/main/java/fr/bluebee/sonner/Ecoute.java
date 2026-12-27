@@ -45,6 +45,9 @@ class Ecoute {
         if (--screens == 0) main.postDelayed(closing, 2_000);
     }
 
+    /** Vrai quand la liste ou la carte est à l'écran. */
+    static boolean visible() { return screens > 0; }
+
     /** Vrai pendant les premières secondes, quand l'absence de signal ne veut encore rien dire. */
     static boolean starting() {
         return screens > 0 && SystemClock.elapsedRealtime() - openedAt < FIRST_MS;
