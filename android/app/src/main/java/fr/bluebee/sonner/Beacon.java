@@ -33,6 +33,8 @@ class Beacon {
     private static final int MAX_TRIES = 3;
     /** La balise se tait d'elle-même après 3 secondes environ : on relance l'ordre tant que l'on cherche. */
     private static final long RING_REPEAT_MS = 3_000, RING_MAX_MS = 2 * 60_000;
+    /** Une connexion gardée ouverte vide la batterie de la balise : on la coupe dès qu'elle ne sert plus. */
+    private static final long IDLE_AFTER_RING_MS = 10_000, IDLE_MS = 30_000;
     private static final long OPERATION_TIMEOUT_MS = 10_000;
     private static final UUID IMMEDIATE_ALERT = uuid("1802"), ALERT_LEVEL = uuid("2a06"),
             BATTERY_LEVEL = uuid("2a19"), DEVICE_INFO = uuid("180a"),
@@ -60,6 +62,7 @@ class Beacon {
     private int tries;
     private long ringUntil;
     private final Runnable ringAgain = this::ringAgain;
+    private final Runnable idle = this::idle;
 
     Beacon(Context context, BluetoothAdapter adapter, String address, String name, Listener listener) {
         this.context = context;
@@ -123,6 +126,7 @@ class Beacon {
     void close() {
         main.removeCallbacks(operationTimeout);
         main.removeCallbacks(ringAgain);
+        main.removeCallbacks(idle);
         operations.clear();
         operating = false;
         BluetoothGatt old = gatt;
@@ -171,7 +175,9 @@ class Beacon {
                 level = target;
                 listener.log(name + " : sonnerie " + target);
                 listener.message(target == OFF ? "Arrêt demandé à " + name + "." : name + " doit sonner.");
-                if (target != OFF) {
+                main.removeCallbacks(idle);
+                if (target == OFF) main.postDelayed(idle, IDLE_AFTER_RING_MS);
+                else {
                     ringUntil = SystemClock.elapsedRealtime() + RING_MAX_MS;
                     main.postDelayed(ringAgain, RING_REPEAT_MS);
                 }
@@ -181,6 +187,12 @@ class Beacon {
             listener.changed(this);
             return sent;
         });
+    }
+
+    private void idle() {
+        if (!ready || level != OFF) return;
+        listener.log(name + " : déconnexion, la liaison ne sert plus");
+        disconnect();
     }
 
     private boolean writeAlert(int value) {
@@ -243,6 +255,7 @@ class Beacon {
             else enqueue(() -> gatt.readCharacteristic(c));
             return;
         }
+        main.postDelayed(idle, IDLE_MS);
         sendWanted(); // La sonnerie passe avant les lectures.
         for (BluetoothGattService s : gatt.getServices()) {
             listener.log("Service " + shorten(s.getUuid()));

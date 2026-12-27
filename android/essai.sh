@@ -137,6 +137,12 @@ adb shell dumpsys notification --noredact | grep -q "Voiture : batterie faible (
 adb shell input keyevent KEYCODE_BACK
 sleep 1
 photo batterie
+# Une balise qui revient doit repasser « À portée » en quelques secondes.
+essai --ei balise 0; sleep 3
+adb shell uiautomator dump /sdcard/ui.xml >/dev/null
+adb shell cat /sdcard/ui.xml > "$out/retour.xml"
+grep -q 'text="À portée' "$out/retour.xml"
+grep -q 'text="Hors de portée' "$out/retour.xml"
 essai --ei balise 1 --ei batterie 80
 sleep 2
 adb shell dumpsys notification --noredact > "$out/notifications-batterie.txt"
@@ -183,6 +189,7 @@ sleep 110
 adb shell dumpsys notification --noredact > "$out/notifications-maison.txt"
 adb logcat -d > "$out/logcat.txt"
 absent "n'est plus à portée" "$out/notifications-maison.txt"
+test "$(grep -c "Écoute de surveillance relancée" "$out/logcat.txt")" -ge 3
 test "$(grep -c "Pas d'alerte : dernière position à la maison" "$out/logcat.txt")" -ge 3
 adb shell run-as $app cat shared_prefs/positions.xml > "$out/positions.xml"
 absent "FATAL EXCEPTION" "$out/logcat.txt"

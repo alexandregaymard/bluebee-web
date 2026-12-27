@@ -71,7 +71,7 @@ function afficher(balises, position, cible, maison) {
   for (const b of balises) {
     const bouton = element('button', ''), connue = b.lat !== undefined;
     const mots = element('div', '');
-    mots.append(element('b', b.nom), element('span', connue ? 'Vue ' + b.quand : 'Position pas encore enregistrée'));
+    mots.append(element('b', b.nom), element('span', connue ? (b.ici ? 'À portée · ' : 'Hors de portée · ') + 'Vue ' + b.quand : 'Position pas encore enregistrée'));
     bouton.innerHTML = dessin(b.couleur);
     bouton.append(mots);
     bouton.disabled = !connue;

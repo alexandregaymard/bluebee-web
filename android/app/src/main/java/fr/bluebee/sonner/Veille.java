@@ -1,6 +1,7 @@
 package fr.bluebee.sonner;
 
 import android.annotation.SuppressLint;
+import android.app.AlarmManager;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
@@ -24,6 +25,7 @@ import android.os.IBinder;
 import android.os.Looper;
 import android.os.PowerManager;
 import android.os.SystemClock;
+import android.util.Log;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -41,8 +43,9 @@ public class Veille extends Service {
     private static final String STOP = "arreter", ONGOING = "surveillance", ALERT = "eloignement";
     private static final int ONGOING_ID = 1, ALERT_ID = 2;
     private static final long TICK_MS = 10_000;
-    /** Android bride les recherches trop longues : on relance avant. */
-    private static final long SCAN_RESTART_MS = 8 * 60_000, SCAN_RETRY_MS = 30_000;
+    private static final long SCAN_RETRY_MS = 30_000;
+    /** Téléphone endormi : réveil régulier, sinon l'écoute devient sourde et le retour d'une balise passe inaperçu. */
+    private static final long WAKE_MS = 3 * 60_000;
     private static final long CHECK_TIMEOUT_MS = 60_000, CHECK_RETRY_MS = 3_600_000;
     private static final long STILL_MS = 3 * 60_000;
 
@@ -54,6 +57,7 @@ public class Veille extends Service {
     private NotificationManager notifications;
     private PowerManager.WakeLock awake;
     private Locator locator;
+    private AlarmManager alarms;
     private BluetoothLeScanner scanner;
     private long scanAt;
     private String status = "";
@@ -91,6 +95,7 @@ public class Veille extends Service {
         notifications.createNotificationChannel(alert);
         awake = getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "MesBalises:veille");
         awake.setReferenceCounted(false);
+        alarms = getSystemService(AlarmManager.class);
         locator = new Locator(this, this::moved);
         Journal.add("Surveillance démarrée.");
     }
@@ -130,6 +135,7 @@ public class Veille extends Service {
         if (checking != null) checking.close();
         Positions.changed();
         main.removeCallbacksAndMessages(null);
+        alarms.cancel(waking);
         stopScan();
         locator.stop();
         awake.release();
@@ -146,7 +152,7 @@ public class Veille extends Service {
                 : !Locator.enabled(this) ? "En pause : activez la localisation."
                 : presences.isEmpty() ? "Aucune balise enregistrée." : null;
         if (problem != null) stopScan();
-        else if (scanner == null || now - scanAt > SCAN_RESTART_MS) startScan(adapter, now);
+        else if (scanner == null || now - scanAt > Ecoute.RESTART_MS) startScan(adapter, now);
         boolean listening = scanner != null;
         int near = 0;
         boolean stayAwake = false;
@@ -162,6 +168,7 @@ public class Veille extends Service {
         // Sans cela, le téléphone en poche s'endort et ne remarque pas le silence d'une balise.
         if (stayAwake) awake.acquire(Presence.AWAY_MS + 3 * TICK_MS);
         else awake.release();
+        alarms.set(AlarmManager.ELAPSED_REALTIME_WAKEUP, now + WAKE_MS, "MesBalises:veille", waking, main);
 
         if (near == 0) {
             locator.stop();
@@ -178,7 +185,7 @@ public class Veille extends Service {
         main.postDelayed(ticking, TICK_MS);
     }
 
-    /** Une fois par jour, se connecte brièvement à chaque balise proche pour lire sa batterie. */
+    /** Deux fois par jour, se connecte brièvement à chaque balise proche pour lire sa batterie. */
     private void checkBattery(BluetoothAdapter adapter, boolean listening, long now) {
         if (checking != null) {
             if (now - checkingAt > CHECK_TIMEOUT_MS) checking.close();
@@ -206,6 +213,11 @@ public class Veille extends Service {
 
     private final Runnable ticking = this::tick;
 
+    private final AlarmManager.OnAlarmListener waking = () -> {
+        if (scanner != null && SystemClock.elapsedRealtime() - scanAt > WAKE_MS / 2) stopScan(); // tick() la relance.
+        tick();
+    };
+
     private void moved(Location l) {
         if (anchor == null || anchor.distanceTo(l) > Math.max(50, 1.5f * l.getAccuracy())) {
             anchor = l;
@@ -213,11 +225,6 @@ public class Veille extends Service {
             main.removeCallbacks(ticking);
             main.post(ticking);
         }
-    }
-
-    boolean isNear(String address) {
-        Presence p = presences.get(address);
-        return p != null && p.near;
     }
 
     void seen(String address) {
@@ -288,6 +295,8 @@ public class Veille extends Service {
         // Sans filtre, Android suspend la recherche dès que l'écran s'éteint.
         List<ScanFilter> filters = new ArrayList<>();
         for (String a : presences.keySet()) filters.add(new ScanFilter.Builder().setDeviceAddress(a).build());
+        filters.add(new ScanFilter.Builder().setDeviceName("bluebeemin").build()); // Nom d'origine, au cas où.
+        Log.i("MesBalises", "Écoute de surveillance relancée");
         scanner.startScan(filters, new ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_BALANCED).build(), scanCallback);
     }
 

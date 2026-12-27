@@ -67,8 +67,23 @@ class Positions {
         return SystemClock.elapsedRealtime() - l.getElapsedRealtimeNanos() / 1_000_000;
     }
 
+    /** Captée récemment, ou connectée. */
+    static boolean isHere(String address) {
+        Long at = sightings.get(address);
+        return isConnected(address) || at != null && SystemClock.elapsedRealtime() - at <= Presence.AWAY_MS;
+    }
+
+    /** Ancienneté du dernier signal, pour le journal. */
+    static String lastSignal(String address) {
+        Long at = sightings.get(address);
+        return at == null ? "aucun signal depuis le lancement"
+                : "dernier signal il y a " + (SystemClock.elapsedRealtime() - at) / 1000 + " s";
+    }
+
     static void sighted(Context c, String address) {
+        boolean back = !isHere(address);
         sightings.put(address, SystemClock.elapsedRealtime());
+        if (back) changed();
         if (lastFix != null && age(lastFix) < MATCH_MS && update(c, address, lastFix)) changed();
     }
 

@@ -80,7 +80,7 @@ public class SettingsActivity extends Activity {
         alert.setOnCheckedChangeListener((v, on) -> Batterie.enable(this, on));
         battery.addView(alert);
         battery.addView(ui.text("Vous prévient quand une balise descend à " + Batterie.LOW + " % ou moins. Le niveau est lu à chaque "
-                + "connexion et, si la surveillance est active, une fois par jour quand la balise est proche.", 14, R.color.doux));
+                + "connexion et, si la surveillance est active, deux fois par jour quand la balise est proche.", 14, R.color.doux));
         body.addView(battery, ui.below(14));
 
         ScrollView scroll = new ScrollView(this);

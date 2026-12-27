@@ -90,11 +90,13 @@ public class MapActivity extends Activity {
         super.onStart();
         Positions.listeners.add(refresh);
         locator.start(true, 10_000);
+        Ecoute.open(this);
         refresh();
     }
 
     @Override protected void onStop() {
         Positions.listeners.remove(refresh);
+        Ecoute.close();
         locator.stop();
         Positions.flush(this);
         super.onStop();
@@ -115,7 +117,8 @@ public class MapActivity extends Activity {
                 JSONObject o = new JSONObject().put("id", a).put("nom", saved.getString("nom:" + a, "Balise"))
                         .put("couleur", Ui.COLORS[Ui.colorOf(saved, a)]);
                 if (p != null) {
-                    o.put("lat", p.lat).put("lon", p.lon).put("rayon", p.accuracy).put("quand", Positions.describe(p));
+                    o.put("lat", p.lat).put("lon", p.lon).put("rayon", p.accuracy).put("quand", Positions.describe(p))
+                            .put("ici", Positions.isHere(a));
                 }
                 all.put(o);
             }

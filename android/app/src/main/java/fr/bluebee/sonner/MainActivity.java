@@ -62,7 +62,7 @@ public class MainActivity extends Activity implements Beacon.Listener {
     private Button search, showOthers, home;
     private Switch watch;
     private Locator locator;
-    private boolean scanning;
+    private boolean scanning, listening;
     private Runnable afterPermission;
 
     @Override protected void onCreate(Bundle state) {
@@ -95,6 +95,9 @@ public class MainActivity extends Activity implements Beacon.Listener {
             return;
         }
         locator.start(true, 10_000);
+        for (Beacon b : beacons.values()) log(b.name + " : " + Positions.lastSignal(b.address));
+        Ecoute.open(this);
+        listening = true;
         // Après un redémarrage du téléphone, la surveillance reprend à l'ouverture de l'application.
         if (Veille.wanted(this) && Veille.current == null) Veille.start(this);
         watch.setChecked(Veille.wanted(this));
@@ -107,6 +110,8 @@ public class MainActivity extends Activity implements Beacon.Listener {
     }
 
     @Override protected void onStop() {
+        if (listening) Ecoute.close();
+        listening = false;
         Positions.listeners.remove(placesChanged);
         Journal.listener = null;
         locator.stop();
@@ -226,10 +231,9 @@ public class MainActivity extends Activity implements Beacon.Listener {
             Positions.Place p = Positions.get(this, b.address);
             places.get(b.address).setText(p == null ? "Position pas encore enregistrée" : "Vue " + Positions.describe(p));
             int battery = Batterie.level(this, b.address);
-            Boolean near = Veille.current == null ? null : Veille.current.isNear(b.address);
             states.get(b.address).setText((b.connecting ? "Connexion…" : b.ready ? "Connectée"
-                    : near == null ? "Non connectée" : near ? "À portée" : "Hors de portée")
-                    + (battery < 0 ? "" : " · Batterie " + battery + " %"));
+                    : Positions.isHere(b.address) ? "À portée" : Ecoute.starting() ? "Recherche…" : "Hors de portée")
+                    + (battery < 0 ? "" : " · Batterie " + battery + " %" + Batterie.age(this, b.address)));
             if (Batterie.low(this, b.address)) states.get(b.address).append(", à recharger");
         }
         Positions.Home h = Positions.home(this);

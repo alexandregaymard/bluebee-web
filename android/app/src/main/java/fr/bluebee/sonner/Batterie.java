@@ -8,12 +8,16 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.Locale;
+
 /** Dernier niveau de batterie connu de chaque balise, et alerte quand il devient faible. */
 class Batterie {
     static final int LOW = 20;
     /** Au-dessus, la balise a été rechargée : l'alerte pourra resservir. */
     private static final int RECHARGED = 30;
-    static final long CHECK_EVERY_MS = 24 * 3_600_000L;
+    static final long CHECK_EVERY_MS = 12 * 3_600_000L;
     private static final String CHANNEL = "batterie";
     private static final int ID = 3;
 
@@ -30,6 +34,13 @@ class Batterie {
     static boolean due(Context c, String address) {
         long age = System.currentTimeMillis() - saved(c).getLong("batterieLe:" + address, 0);
         return age < 0 || age > CHECK_EVERY_MS;
+    }
+
+    /** Date du relevé quand il n'est plus frais, sinon rien. */
+    static String age(Context c, String address) {
+        long at = saved(c).getLong("batterieLe:" + address, 0);
+        if (at == 0 || System.currentTimeMillis() - at < 2 * CHECK_EVERY_MS) return "";
+        return " le " + new SimpleDateFormat("d MMM", Locale.FRANCE).format(new Date(at));
     }
 
     static boolean enabled(Context c) { return saved(c).getBoolean("alerteBatterie", true); }
