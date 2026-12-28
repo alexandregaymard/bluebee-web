@@ -133,6 +133,14 @@ function montrerArrets(b) {
   liste.append(effacer);
 }
 
+/** Montre le trajet entier plutôt que la balise seule. Les arrêts à plus de 5 km restent hors cadre, sinon on ne distingue plus rien. */
+function cadrerArrets(lieu) {
+  const proches = arrets.map(a => a.lieu).filter(l => lieu.distanceTo(l) < 5000);
+  if (!proches.length) return;
+  carte.closePopup(); // Elle cacherait des arrêts ; un appui sur la balise la rouvre.
+  carte.fitBounds(L.latLngBounds([lieu, ...proches]), {maxZoom: 17, padding: [60, 60], animate: false});
+}
+
 function itineraire(lieu, nom) {
   const lien = element('a', 'Itinéraire'), point = lieu.lat.toFixed(6) + ',' + lieu.lon.toFixed(6);
   lien.href = 'geo:' + point + '?q=' + point + encodeURIComponent('(' + nom.replace(/[()]/g, '') + ')');
@@ -192,7 +200,7 @@ function afficher(balises, position, cible, maison) {
   }
   carte.invalidateSize(); // La liste a pu changer de hauteur.
   if (cible === 'maison' && chez) { cadree = true; carte.fitBounds(L.latLng(maison.lat, maison.lon).toBounds(maison.rayon * 2.6), {animate: false}); }
-  else if (cible && reperes.has(cible)) { cadree = true; choisir(cible); }
+  else if (cible && reperes.has(cible)) { cadree = true; choisir(cible); cadrerArrets(reperes.get(cible).lieu); }
   else if (!cadree && reperes.size) {
     cadree = true;
     carte.fitBounds(L.latLngBounds([...reperes.values()].map(r => r.lieu)), {maxZoom: 17, padding: [50, 50], animate: false});
