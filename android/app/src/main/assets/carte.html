@@ -204,6 +204,7 @@ function afficher(balises, position, cible, maison) {
   else if (!cadree && reperes.size) {
     cadree = true;
     carte.fitBounds(L.latLngBounds([...reperes.values()].map(r => r.lieu)), {maxZoom: 17, padding: [50, 50], animate: false});
+    if (balises.length === 1) cadrerArrets([...reperes.values()][0].lieu); // Écran recréé, par exemple au changement de thème.
   } else if (!cadree && position) {
     cadree = true;
     carte.setView([position.lat, position.lon], 15);
