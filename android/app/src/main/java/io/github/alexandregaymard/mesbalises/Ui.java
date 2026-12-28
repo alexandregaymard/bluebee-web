@@ -1,4 +1,4 @@
-package fr.bluebee.sonner;
+package io.github.alexandregaymard.mesbalises;
 
 import android.content.Context;
 import android.content.SharedPreferences;
@@ -15,13 +15,12 @@ import android.widget.TextView;
 /** Éléments d'écran communs. Les couleurs viennent de colors.xml, version claire ou sombre. */
 class Ui {
     static final String[] COLORS = {"bleue", "blanche", "noire"};
-    static final int[] PICTURES = {R.drawable.balise_bleue, R.drawable.balise_blanche, R.drawable.balise_noire};
 
     private final Context context;
 
     Ui(Context context) { this.context = context; }
 
-    /** Couleur choisie pour une balise : indice dans COLORS et PICTURES. */
+    /** Couleur choisie pour une balise : indice dans COLORS. */
     static int colorOf(SharedPreferences saved, String address) {
         int i = saved.getInt("couleur:" + address, 0);
         return i >= 0 && i < COLORS.length ? i : 0;

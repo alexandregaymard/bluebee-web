@@ -1,4 +1,4 @@
-package fr.bluebee.sonner;
+package io.github.alexandregaymard.mesbalises;
 
 import android.Manifest;
 import android.annotation.SuppressLint;
@@ -32,6 +32,7 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.Switch;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -53,6 +54,7 @@ public class MainActivity extends Activity implements Beacon.Listener {
     private final HashSet<String> seen = new HashSet<>();
     private final Map<String, TextView> places = new LinkedHashMap<>();
     private final Map<String, TextView> states = new LinkedHashMap<>();
+    private final Map<String, ImageView> pictures = new LinkedHashMap<>();
     private final Ui ui = new Ui(this);
     private final Runnable placesChanged = this::showPlaces;
     private SharedPreferences saved;
@@ -95,10 +97,12 @@ public class MainActivity extends Activity implements Beacon.Listener {
             return;
         }
         locator.start(true, 10_000);
-        for (Beacon b : beacons.values()) log(b.name + " : " + Positions.lastSignal(b.address));
+        StringBuilder signals = new StringBuilder("Application ouverte.");
+        for (Beacon b : beacons.values()) signals.append(' ').append(b.name).append(" : ").append(Positions.lastSignal(b.address)).append('.');
+        log(signals.toString());
         Ecoute.open(this);
         listening = true;
-        // Après un redémarrage du téléphone, la surveillance reprend à l'ouverture de l'application.
+        // Après un redémarrage du téléphone ou « Quitter », la surveillance reprend à l'ouverture de l'application.
         if (Veille.wanted(this) && Veille.current == null) Veille.start(this);
         watch.setChecked(Veille.wanted(this));
     }
@@ -134,7 +138,7 @@ public class MainActivity extends Activity implements Beacon.Listener {
         LinearLayout head = new LinearLayout(this);
         head.setGravity(Gravity.CENTER_VERTICAL);
         ImageView logo = new ImageView(this);
-        logo.setImageResource(R.drawable.balise_bleue);
+        logo.setImageDrawable(new Logo(0, Logo.NEUTRAL));
         head.addView(logo, new LinearLayout.LayoutParams(ui.dp(44), ui.dp(44)));
         TextView title = ui.title("Mes balises", 28);
         title.setPadding(ui.dp(10), 0, 0, 0);
@@ -160,7 +164,7 @@ public class MainActivity extends Activity implements Beacon.Listener {
         empty = ui.card();
         empty.setGravity(Gravity.CENTER_HORIZONTAL);
         ImageView bee = new ImageView(this);
-        bee.setImageResource(R.drawable.balise_blanche);
+        bee.setImageDrawable(new Logo(1, Logo.NEUTRAL));
         empty.addView(bee, new LinearLayout.LayoutParams(ui.dp(120), ui.dp(120)));
         empty.addView(ui.title("Ajoutez votre première balise", 20), centered(10));
         TextView how = ui.text("Rechargez-la, appuyez 3 secondes sur son bouton, posez-la près du téléphone, puis touchez «\u00a0Rechercher\u00a0».", 15, R.color.doux);
@@ -177,14 +181,19 @@ public class MainActivity extends Activity implements Beacon.Listener {
         journalView.setTextIsSelectable(true);
         Button copy = ui.button("Copier le journal", false, this::copyJournal);
         copy.setVisibility(View.GONE);
+        Button erase = ui.button("Effacer le journal", false, Journal::clear);
+        erase.setVisibility(View.GONE);
         Button technical = ui.button("Journal technique", false, () -> {
             int v = journalView.getVisibility() == View.GONE ? View.VISIBLE : View.GONE;
             journalView.setVisibility(v);
             copy.setVisibility(v);
+            erase.setVisibility(v);
         });
         technical.setBackgroundColor(Color.TRANSPARENT);
-        body.addView(technical, ui.below(14));
+        body.addView(ui.button("Quitter l'application", false, this::quit), ui.below(14));
+        body.addView(technical, ui.below(6));
         body.addView(copy, ui.below(4));
+        body.addView(erase, ui.below(8));
         body.addView(journalView, ui.below(8));
 
         ScrollView scroll = new ScrollView(this);
@@ -218,6 +227,16 @@ public class MainActivity extends Activity implements Beacon.Listener {
         return box;
     }
 
+    /** Plus rien ne tourne ensuite, jusqu'à la prochaine ouverture. */
+    private void quit() {
+        boolean watching = Veille.current != null;
+        Veille.pause(this);
+        for (Beacon b : beacons.values()) b.close();
+        Toast.makeText(this, watching ? "Surveillance en pause jusqu'à la prochaine ouverture." : "Application fermée.",
+                Toast.LENGTH_LONG).show();
+        finishAndRemoveTask();
+    }
+
     private void openMap(String address) {
         startActivity(new Intent(this, MapActivity.class).putExtra(MapActivity.ADDRESS, address));
     }
@@ -231,8 +250,11 @@ public class MainActivity extends Activity implements Beacon.Listener {
             Positions.Place p = Positions.get(this, b.address);
             places.get(b.address).setText(p == null ? "Position pas encore enregistrée" : "Vue " + Positions.describe(p));
             int battery = Batterie.level(this, b.address);
+            int state = Positions.state(this, b.address);
+            pictures.get(b.address).setImageDrawable(new Logo(Ui.colorOf(saved, b.address), state));
             states.get(b.address).setText((b.connecting ? "Connexion…" : b.ready ? "Connectée"
-                    : Positions.isHere(b.address) ? "À portée" : Ecoute.starting() ? "Recherche…" : "Hors de portée")
+                    : state == Logo.NEAR ? "À portée" : Ecoute.starting() ? "Recherche…"
+                    : state == Logo.HOME ? "À la maison" : "Hors de portée")
                     + (battery < 0 ? "" : " · Batterie " + battery + " %" + Batterie.age(this, b.address)));
             if (Batterie.low(this, b.address)) states.get(b.address).append(", à recharger");
         }
@@ -286,8 +308,8 @@ public class MainActivity extends Activity implements Beacon.Listener {
         top.setGravity(Gravity.CENTER_VERTICAL);
         ImageView picture = new ImageView(this);
         int color = Ui.colorOf(saved, b.address);
-        picture.setImageResource(Ui.PICTURES[color]);
         picture.setContentDescription("Balise " + Ui.COLORS[color]);
+        pictures.put(b.address, picture);
         top.addView(picture, new LinearLayout.LayoutParams(ui.dp(64), ui.dp(64)));
         LinearLayout words = ui.column();
         words.setPadding(ui.dp(14), 0, 0, 0);
@@ -342,7 +364,7 @@ public class MainActivity extends Activity implements Beacon.Listener {
         for (int i = 0; i < pictures.length; i++) {
             int index = i;
             pictures[i] = new ImageView(this);
-            pictures[i].setImageResource(Ui.PICTURES[i]);
+            pictures[i].setImageDrawable(new Logo(i, Logo.NEUTRAL));
             pictures[i].setContentDescription("Balise " + Ui.COLORS[i]);
             pictures[i].setPadding(ui.dp(6), ui.dp(6), ui.dp(6), ui.dp(6));
             pictures[i].setOnClickListener(v -> { chosen[0] = index; mark.run(); });
@@ -370,6 +392,7 @@ public class MainActivity extends Activity implements Beacon.Listener {
                     saved.edit().putStringSet("adresses", new HashSet<>(beacons.keySet()))
                             .remove("nom:" + b.address).remove("alerte:" + b.address).remove("couleur:" + b.address).apply();
                     states.remove(b.address);
+                    pictures.remove(b.address);
                     empty.setVisibility(beacons.isEmpty() ? View.VISIBLE : View.GONE);
                     places.remove(b.address);
                     Batterie.forget(this, b.address);
@@ -493,6 +516,7 @@ public class MainActivity extends Activity implements Beacon.Listener {
                 add(address, name.isEmpty() ? "Balise" : name);
                 others.remove(address);
                 Positions.sighted(MainActivity.this, address);
+                if (Veille.current != null) Veille.current.seen(address);
             } else if (r.isConnectable()) {
                 others.put(address, r);
             }

@@ -1,13 +1,13 @@
 plugins { id 'com.android.application' }
 android {
-    namespace 'fr.bluebee.sonner'
+    namespace 'io.github.alexandregaymard.mesbalises'
     compileSdk 35
     defaultConfig {
-        applicationId 'fr.bluebee.sonner'
+        applicationId 'io.github.alexandregaymard.mesbalises'
         minSdk 26
         targetSdk 34
-        versionCode 5
-        versionName '0.5'
+        versionCode 6
+        versionName '0.6'
     }
     buildFeatures { buildConfig true }
     compileOptions {

@@ -1,4 +1,4 @@
-package fr.bluebee.sonner;
+package io.github.alexandregaymard.mesbalises;
 
 import static org.junit.Assert.*;
 import org.junit.Test;
@@ -30,5 +30,18 @@ public class PresenceTest {
         p.reset();
         assertFalse(p.left(1_000_000));
         assertTrue(p.seen(1_000_001));
+    }
+
+    @Test public void unTelephoneEndormiReecouteAvantDeConclure() {
+        p.seen(0);
+        p.deaf(3_600_000); // Réveil après une heure de sommeil.
+        assertTrue(p.doubtful(3_600_000));
+        assertFalse(p.left(3_610_000));
+        assertFalse(p.seen(3_612_000)); // Toujours là.
+        assertFalse(p.left(3_640_000));
+        p.deaf(7_200_000);
+        assertTrue(p.left(7_230_000));
+        assertFalse(p.seen(7_300_000));
+        assertTrue(p.returning(7_300_000));
     }
 }

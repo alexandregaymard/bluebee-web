@@ -2,7 +2,7 @@
 # Installe l'application sur l'émulateur, la lance et lance une recherche.
 set -exE
 out=$1
-app=fr.bluebee.sonner
+app=io.github.alexandregaymard.mesbalises
 adb install -r android/app/build/outputs/apk/debug/app-debug.apk
 adb logcat -c
 read -r w h < <(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1 | tr x ' ')
@@ -89,11 +89,12 @@ ouvrir
 tap 'Carte'
 sleep 12
 photo carte
+adb shell input keyevent KEYCODE_BACK
+sleep 1
 adb shell input keyevent KEYCODE_HOME
 adb shell cmd uimode night yes
 ouvrir
-adb shell input keyevent KEYCODE_BACK # Quitte la carte.
-sleep 2
+sleep 1
 photo balise-sombre
 # Rouvrir l'application ne doit pas effacer une alerte en attente.
 adb shell dumpsys notification --noredact | grep -q "Clés n'est plus à portée"
@@ -130,12 +131,22 @@ ouvrir
 tap 'Guide'
 sleep 3
 photo guide
+adb shell input keyevent KEYCODE_BACK
+sleep 1
+# « Localiser » : une seule balise, avec ses arrêts. Trois arrêts sont ajoutés à la première.
+essai --ez arrets true
+tap 'Localiser'
+sleep 12
+photo arrets
+adb shell cmd uimode night yes; sleep 12
+photo arrets-sombre
+adb shell cmd uimode night no; sleep 2
+adb shell input keyevent KEYCODE_BACK
+sleep 1
 # Batterie : 15 % alerte, 80 % efface l'alerte.
 essai --ei balise 1 --ei batterie 15
 sleep 2
 adb shell dumpsys notification --noredact | grep -q "Voiture : batterie faible (15 %)"
-adb shell input keyevent KEYCODE_BACK
-sleep 1
 photo batterie
 # Une balise qui revient repasse « À portée » ; les autres restent « Hors de portée » après les 15 s de recherche.
 essai --ei balise 0; sleep 16
@@ -195,3 +206,53 @@ adb shell run-as $app cat shared_prefs/positions.xml > "$out/positions.xml"
 absent "FATAL EXCEPTION" "$out/logcat.txt"
 test "$(grep -c '<string name="02:' "$out/positions.xml")" = 3
 for nom in Vélo Voiture Clés; do grep -q "$nom n'est plus à portée" "$out/notifications.txt"; done
+grep -q 'name="arrets:02:' "$out/positions.xml"
+
+# À la maison et hors de portée : la fiche le dit.
+adb shell input keyevent KEYCODE_WAKEUP
+adb shell wm dismiss-keyguard
+adb shell am start -W -n $app/.MainActivity
+sleep 1
+adb shell input keyevent KEYCODE_BACK; sleep 1 # Quitte les réglages s'ils sont restés ouverts.
+ouvrir
+sleep 20
+photo maison-liste
+adb shell uiautomator dump /sdcard/ui.xml >/dev/null
+adb shell cat /sdcard/ui.xml > "$out/maison-liste.xml"
+grep -q 'text="À la maison' "$out/maison-liste.xml"
+
+# Android tue l'application : la surveillance reprend seule ou propose de reprendre.
+adb shell input keyevent KEYCODE_HOME
+sleep 2
+adb shell run-as $app kill -9 "$(adb shell pidof $app)"
+repris=
+for i in $(seq 25); do
+  sleep 10
+  if adb shell dumpsys notification --noredact | grep -q "Touchez pour reprendre la surveillance"; then repris=rappel; break; fi
+  if adb shell dumpsys activity services $app | grep -q "isForeground=true"; then repris=seule; break; fi
+done
+echo "Reprise : $repris" | tee "$out/reprise.txt"
+[ -n "$repris" ]
+photo reprise
+ouvrir
+sleep 3
+adb shell dumpsys activity services $app | grep -q "isForeground=true"
+adb shell dumpsys notification --noredact > "$out/notifications-reprise.txt"
+absent "Touchez pour reprendre la surveillance" "$out/notifications-reprise.txt"
+
+# « Quitter » arrête tout, sans rappel ; la prochaine ouverture reprend la surveillance.
+bas; bas; bas
+photo bas
+tap "Quitter l'application"
+sleep 5
+adb shell dumpsys activity services $app > "$out/services.txt"
+absent "Veille" "$out/services.txt"
+essai --ez reveil true
+sleep 2
+adb shell dumpsys notification --noredact > "$out/notifications-quitter.txt"
+absent "Touchez pour reprendre la surveillance" "$out/notifications-quitter.txt"
+ouvrir
+sleep 3
+adb shell dumpsys activity services $app | grep -q "isForeground=true"
+adb logcat -d > "$out/logcat.txt"
+absent "FATAL EXCEPTION" "$out/logcat.txt"

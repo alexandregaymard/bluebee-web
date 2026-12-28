@@ -1,4 +1,4 @@
-package fr.bluebee.sonner;
+package io.github.alexandregaymard.mesbalises;
 
 import android.Manifest;
 import android.annotation.SuppressLint;

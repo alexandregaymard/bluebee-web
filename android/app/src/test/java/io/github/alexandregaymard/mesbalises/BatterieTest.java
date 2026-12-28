@@ -1,4 +1,4 @@
-package fr.bluebee.sonner;
+package io.github.alexandregaymard.mesbalises;
 
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;

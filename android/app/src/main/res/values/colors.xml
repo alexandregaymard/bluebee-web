@@ -1,6 +1,6 @@
 <resources>
-    <!-- Mode clair : la balise bleue et la balise blanche. -->
-    <color name="icone_fond">#E9EFFC</color>
+    <!-- Mode clair : les balises bleue et blanche. -->
+    <color name="icone_fond">#2A45C8</color>
     <color name="fond">#F1F4FB</color>
     <color name="surface">#FFFFFF</color>
     <color name="encre">#161A2B</color>

@@ -1,7 +1,6 @@
-package fr.bluebee.sonner;
+package io.github.alexandregaymard.mesbalises;
 
 import android.annotation.SuppressLint;
-import android.app.AlarmManager;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
@@ -18,6 +17,10 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.ServiceInfo;
+import android.hardware.Sensor;
+import android.hardware.SensorManager;
+import android.hardware.TriggerEvent;
+import android.hardware.TriggerEventListener;
 import android.location.Location;
 import android.os.Build;
 import android.os.Handler;
@@ -36,7 +39,8 @@ import java.util.Set;
 
 /**
  * Surveillance écran éteint : écoute les balises, enregistre leur position et alerte quand l'une disparaît.
- * Toujours démarrée depuis l'écran de l'application : la position « pendant l'utilisation » suffit alors.
+ * Démarrée depuis l'écran de l'application : la position « pendant l'utilisation » suffit alors.
+ * Si elle disparaît, Reveil propose de la reprendre.
  */
 @SuppressLint("MissingPermission") // MainActivity vérifie les autorisations avant de démarrer.
 public class Veille extends Service {
@@ -44,10 +48,15 @@ public class Veille extends Service {
     private static final int ONGOING_ID = 1, ALERT_ID = 2;
     private static final long TICK_MS = 10_000;
     private static final long SCAN_RETRY_MS = 30_000;
-    /** Téléphone endormi : réveil régulier, sinon l'écoute devient sourde et le retour d'une balise passe inaperçu. */
+    /** Téléphone endormi : réveil régulier, sinon l'écoute devient sourde et le retour d'une balise passe inaperçu.
+     * En veille profonde, Android espace ces réveils d'une dizaine de minutes. */
     private static final long WAKE_MS = 3 * 60_000;
     private static final long CHECK_TIMEOUT_MS = 60_000, CHECK_RETRY_MS = 3_600_000;
+    /** Temps d'écoute après un réveil, et temps pour trancher un doute. */
+    private static final long LISTEN_MS = 12_000, DECIDE_MS = 50_000;
+    /** Sans mouvement pendant ce temps, on cesse de suivre la position de près. */
     private static final long STILL_MS = 3 * 60_000;
+    private static final long REST_MS = 5 * 60_000, REST_BLIND_MS = 60_000;
 
     static Veille current;
 
@@ -57,7 +66,10 @@ public class Veille extends Service {
     private NotificationManager notifications;
     private PowerManager.WakeLock awake;
     private Locator locator;
-    private AlarmManager alarms;
+    private SensorManager sensors;
+    private Sensor motion;
+    private boolean motionArmed;
+    private long tickAt, awakeUntil;
     private BluetoothLeScanner scanner;
     private long scanAt;
     private String status = "";
@@ -69,17 +81,26 @@ public class Veille extends Service {
 
     static boolean wanted(Context c) { return prefs(c).getBoolean("veille", false); }
 
+    /** Demandée, et pas mise en pause par « Quitter ». */
+    static boolean expected(Context c) { return wanted(c) && !prefs(c).getBoolean("pause", false); }
+
     static boolean alerts(Context c, String address) { return prefs(c).getBoolean("alerte:" + address, true); }
 
     private static SharedPreferences prefs(Context c) { return c.getSharedPreferences("balises", MODE_PRIVATE); }
 
     static void start(Context c) {
-        prefs(c).edit().putBoolean("veille", true).apply();
+        prefs(c).edit().putBoolean("veille", true).remove("pause").apply();
         c.startForegroundService(new Intent(c, Veille.class));
     }
 
     static void stop(Context c) {
         prefs(c).edit().putBoolean("veille", false).apply();
+        c.stopService(new Intent(c, Veille.class));
+    }
+
+    /** Coupe la surveillance jusqu'à la prochaine ouverture de l'application. */
+    static void pause(Context c) {
+        prefs(c).edit().putBoolean("pause", true).apply();
         c.stopService(new Intent(c, Veille.class));
     }
 
@@ -95,7 +116,8 @@ public class Veille extends Service {
         notifications.createNotificationChannel(alert);
         awake = getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "MesBalises:veille");
         awake.setReferenceCounted(false);
-        alarms = getSystemService(AlarmManager.class);
+        sensors = getSystemService(SensorManager.class);
+        motion = sensors.getDefaultSensor(Sensor.TYPE_SIGNIFICANT_MOTION);
         locator = new Locator(this, this::moved);
         Journal.add("Surveillance démarrée.");
     }
@@ -107,11 +129,20 @@ public class Veille extends Service {
         }
         int type = Build.VERSION.SDK_INT >= 29 ? ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
                 | ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE : 0;
-        if (Build.VERSION.SDK_INT >= 29) startForeground(ONGOING_ID, ongoing("Démarrage…"), type);
-        else startForeground(ONGOING_ID, ongoing("Démarrage…"));
+        try {
+            if (Build.VERSION.SDK_INT >= 29) startForeground(ONGOING_ID, ongoing("Démarrage…"), type);
+            else startForeground(ONGOING_ID, ongoing("Démarrage…"));
+        } catch (SecurityException | IllegalStateException e) {
+            // Relancée par Android sans que l'application soit à l'écran : la position lui est refusée.
+            Journal.add("Reprise refusée par Android.");
+            Reveil.remind(this);
+            stopSelf();
+            return START_NOT_STICKY;
+        }
+        Reveil.forget(this);
         status = "";
         reload();
-        return START_NOT_STICKY;
+        return START_STICKY;
     }
 
     /** Relit la liste des balises. */
@@ -135,7 +166,9 @@ public class Veille extends Service {
         if (checking != null) checking.close();
         Positions.changed();
         main.removeCallbacksAndMessages(null);
-        alarms.cancel(waking);
+        Reveil.cancel(this);
+        if (motionArmed) sensors.cancelTriggerSensor(moving, motion);
+        Positions.still = false;
         stopScan();
         locator.stop();
         awake.release();
@@ -154,6 +187,9 @@ public class Veille extends Service {
         if (problem != null) stopScan();
         else if (scanner == null || now - scanAt > Ecoute.RESTART_MS) startScan(adapter, now);
         boolean listening = scanner != null;
+        // Un tour en retard veut dire que le téléphone dormait : son silence ne prouve rien.
+        boolean slept = tickAt > 0 && now - tickAt > 3 * TICK_MS;
+        tickAt = now;
         int near = 0;
         boolean stayAwake = false;
         for (Map.Entry<String, Presence> e : presences.entrySet()) {
@@ -161,21 +197,26 @@ public class Veille extends Service {
             Presence p = e.getValue();
             if (Positions.isConnected(address)) seen(address);
             else if (!listening) p.reset();
+            if (slept || Positions.isConnecting(address)) p.deaf(now);
             if (p.left(now)) left(address);
+            if (p.doubtful(now) || p.returning(now)) stayAwake(DECIDE_MS);
             if (p.near) near++;
-            stayAwake |= p.near && alerts(this, address);
+            // À la maison, un départ de la balise seule n'alerte pas : le téléphone peut dormir.
+            stayAwake |= p.near && alerts(this, address) && !Positions.atHome(this, address);
         }
         // Sans cela, le téléphone en poche s'endort et ne remarque pas le silence d'une balise.
-        if (stayAwake) awake.acquire(Presence.AWAY_MS + 3 * TICK_MS);
-        else awake.release();
-        alarms.set(AlarmManager.ELAPSED_REALTIME_WAKEUP, now + WAKE_MS, "MesBalises:veille", waking, main);
+        if (stayAwake) stayAwake(Presence.AWAY_MS + 3 * TICK_MS);
+        else if (now >= awakeUntil) awake.release();
+        Reveil.in(this, WAKE_MS);
 
         if (near == 0) {
+            Positions.still = false;
             locator.stop();
             anchor = null;
         } else if (anchor != null && now - anchorAt > STILL_MS) {
-            locator.start(false, 60_000); // Immobile : inutile de garder le GPS allumé.
+            rest();
         } else {
+            Positions.still = false;
             locator.start(true, 15_000);
         }
         checkBattery(adapter, listening, now);
@@ -184,6 +225,29 @@ public class Veille extends Service {
                 : near + " sur " + presences.size() + " à portée");
         main.postDelayed(ticking, TICK_MS);
     }
+
+    private void stayAwake(long ms) {
+        long until = SystemClock.elapsedRealtime() + ms;
+        if (until <= awakeUntil) return;
+        awakeUntil = until;
+        awake.acquire(ms);
+    }
+
+    /** Téléphone immobile : le GPS s'éteint et le capteur de mouvement, qui ne consomme presque rien, prend le relais. */
+    private void rest() {
+        if (motion != null && !motionArmed) motionArmed = sensors.requestTriggerSensor(moving, motion);
+        Positions.still = motionArmed;
+        locator.start(false, motionArmed ? REST_MS : REST_BLIND_MS);
+    }
+
+    private final TriggerEventListener moving = new TriggerEventListener() {
+        @Override public void onTrigger(TriggerEvent e) {
+            motionArmed = false;
+            anchor = null;
+            stayAwake(DECIDE_MS);
+            tick();
+        }
+    };
 
     /** Se connecte brièvement à chaque balise proche pour lire sa batterie, quand Batterie.due le demande. */
     private void checkBattery(BluetoothAdapter adapter, boolean listening, long now) {
@@ -213,10 +277,12 @@ public class Veille extends Service {
 
     private final Runnable ticking = this::tick;
 
-    private final AlarmManager.OnAlarmListener waking = () -> {
+    /** Appelé par Reveil, au plus toutes les 3 minutes. */
+    void woken() {
+        stayAwake(LISTEN_MS);
         if (scanner != null && SystemClock.elapsedRealtime() - scanAt > WAKE_MS / 2) stopScan(); // tick() la relance.
         tick();
-    };
+    }
 
     private void moved(Location l) {
         if (anchor == null || anchor.distanceTo(l) > Math.max(50, 1.5f * l.getAccuracy())) {
@@ -231,7 +297,9 @@ public class Veille extends Service {
         Presence p = presences.get(address);
         if (p == null) return;
         Positions.sighted(this, address);
-        if (p.seen(SystemClock.elapsedRealtime())) {
+        boolean arrived = p.seen(SystemClock.elapsedRealtime());
+        if (p.returning(SystemClock.elapsedRealtime())) stayAwake(DECIDE_MS);
+        if (arrived) {
             Journal.add(name(address) + " : à portée");
             Positions.changed();
             notifications.cancel(address, ALERT_ID);
@@ -242,6 +310,7 @@ public class Veille extends Service {
 
     private void left(String address) {
         Journal.add(name(address) + " : plus de signal");
+        Positions.left(this, address);
         Positions.changed();
         if (!alerts(this, address)) return;
         if (Positions.atHome(this, address)) {

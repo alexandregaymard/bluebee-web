@@ -15,6 +15,9 @@ section{background:var(--surface);border-radius:24px;padding:18px 18px 10px;marg
 ol,ul{margin:0 0 10px;padding-left:22px}
 li{margin-bottom:6px}
 img{display:block;width:100%;max-width:380px;margin:6px auto 12px;border-radius:16px}
+.formes{list-style:none;padding:0}
+.formes li{display:flex;align-items:center;gap:12px}
+.formes svg{width:52px;height:52px;flex:none}
 dt{font-weight:500}
 dd{margin:0 0 12px;color:var(--doux)}
 </style>
@@ -38,14 +41,26 @@ dd{margin:0 0 12px;color:var(--doux)}
 </section>
 
 <section>
+<h2>Savoir où elle en est</h2>
+<p>La couleur du logo dit laquelle, sa forme dit où elle est.</p>
+<ul class="formes">
+<li><svg viewBox="-50 -50 100 100" aria-hidden="true"><circle r="31" fill="#2a45c8" stroke="#fff" stroke-width="3"/><g fill="#fff" opacity=".6"><ellipse cx="-13" cy="-6" rx="12" ry="7" transform="rotate(28 -13 -6)"/><ellipse cx="13" cy="-6" rx="12" ry="7" transform="rotate(-28 13 -6)"/></g><circle cy="-14" r="6" fill="#fff"/><path d="M-3-19Q-5-25-10-25M3-19Q5-25 10-25" stroke="#fff" stroke-width="2" fill="none" stroke-linecap="round"/><path d="M0-9C10-9 11 6 0 20C-11 6-10-9 0-9Z" fill="#fff"/><path d="M-7.5-1H7.5M-6.5 6H6.5M-4 12.5H4" stroke="#2a45c8" stroke-width="3"/><path d="M-36-20A41 41 0 0 0-36 20M36-20A41 41 0 0 1 36 20" fill="none" stroke="#1f9d6b" stroke-width="4.5" stroke-linecap="round"/></svg><span><b>À proximité</b> : le téléphone la capte.</span></li>
+<li><svg viewBox="-50 -50 100 100" aria-hidden="true"><path d="M0-41L38-10V28Q38 35 31 35H-31Q-38 35-38 28V-10Z" fill="#2a45c8" stroke="#fff" stroke-width="3" stroke-linejoin="round"/><g transform="translate(0 7)"><g fill="#fff" opacity=".6"><ellipse cx="-13" cy="-6" rx="12" ry="7" transform="rotate(28 -13 -6)"/><ellipse cx="13" cy="-6" rx="12" ry="7" transform="rotate(-28 13 -6)"/></g><circle cy="-14" r="6" fill="#fff"/><path d="M-3-19Q-5-25-10-25M3-19Q5-25 10-25" stroke="#fff" stroke-width="2" fill="none" stroke-linecap="round"/><path d="M0-9C10-9 11 6 0 20C-11 6-10-9 0-9Z" fill="#fff"/><path d="M-7.5-1H7.5M-6.5 6H6.5M-4 12.5H4" stroke="#2a45c8" stroke-width="3"/></g></svg><span><b>À la maison</b> : hors de portée, mais vue pour la dernière fois chez vous.</span></li>
+<li><svg viewBox="-50 -50 100 100" aria-hidden="true"><path d="M0 45C-10 30-32 16-32-8A32 32 0 0 1 32-8C32 16 10 30 0 45Z" fill="#2a45c8" stroke="#e2703a" stroke-width="4" stroke-dasharray="7 5"/><g transform="translate(0 -6)" opacity=".75"><g fill="#fff" opacity=".6"><ellipse cx="-13" cy="-6" rx="12" ry="7" transform="rotate(28 -13 -6)"/><ellipse cx="13" cy="-6" rx="12" ry="7" transform="rotate(-28 13 -6)"/></g><circle cy="-14" r="6" fill="#fff"/><path d="M-3-19Q-5-25-10-25M3-19Q5-25 10-25" stroke="#fff" stroke-width="2" fill="none" stroke-linecap="round"/><path d="M0-9C10-9 11 6 0 20C-11 6-10-9 0-9Z" fill="#fff"/><path d="M-7.5-1H7.5M-6.5 6H6.5M-4 12.5H4" stroke="#2a45c8" stroke-width="3"/></g><circle cx="27" cy="-31" r="11" fill="#e2703a"/><path d="M27-37V-30M27-25.2V-25" stroke="#fff" stroke-width="3.5" stroke-linecap="round"/></svg><span><b>Hors de portée</b> : ni près de vous, ni à la maison.</span></li>
+</ul>
+</section>
+
+<section>
 <h2>La faire sonner</h2>
 <p>Touchez <b>Faire sonner</b>. Le téléphone se connecte en quelques secondes, s'il est à portée de Bluetooth. La balise sonne par petites séries jusqu'à ce que vous touchiez <b>Arrêter la sonnerie</b>, ou pendant 2 minutes au plus. La connexion se coupe ensuite toute seule, pour ménager sa batterie.</p>
 </section>
 
 <section>
 <h2>Voir où elle est restée</h2>
-<p>Touchez <b>Carte</b>, puis un repère et <b>Itinéraire</b> pour y aller. Le cercle montre la précision. Quand la balise est à portée, la position s'actualise toute seule. Si quelqu'un déplace l'objet sans vous, la carte ne le sait pas.</p>
+<p>Touchez <b>Carte</b> pour voir toutes vos balises, puis un repère et <b>Itinéraire</b> pour y aller. Le cercle montre la précision. Quand la balise est à portée, la position s'actualise toute seule. Si quelqu'un déplace l'objet sans vous, la carte ne le sait pas.</p>
 <picture><source srcset="guide/carte-sombre.webp" media="(prefers-color-scheme:dark)"><img src="guide/carte.webp" alt="La carte et la liste des balises"></picture>
+<p>Touchez <b>Localiser</b> sur une balise pour la voir seule, avec ses 10 derniers arrêts. Le numéro 1 est le plus récent. Un arrêt est noté après 5 minutes au même endroit, ou quand la balise n'est plus captée.</p>
+<picture><source srcset="guide/arrets-sombre.webp" media="(prefers-color-scheme:dark)"><img src="guide/arrets.webp" alt="Une balise seule sur la carte, avec ses derniers arrêts numérotés"></picture>
 </section>
 
 <section>
@@ -65,7 +80,8 @@ dd{margin:0 0 12px;color:var(--doux)}
 <h2>En cas de souci</h2>
 <dl>
 <dt>La balise n'apparaît pas</dt><dd>Rechargez-la, rapprochez-la et déconnectez-la de toute autre application Bluetooth.</dd>
-<dt>Le téléphone a redémarré</dt><dd>Ouvrez l'application une fois : la surveillance reprend.</dd>
+<dt>« Surveillance interrompue »</dt><dd>Le téléphone a redémarré ou Android a arrêté l'application. Touchez la notification : la surveillance reprend.</dd>
+<dt>Tout éteindre</dt><dd>Touchez <b>Quitter l'application</b>, en bas de l'écran. La surveillance reprend à la prochaine ouverture.</dd>
 <dt>La batterie du téléphone baisse</dt><dd>La surveillance consomme davantage tant qu'une balise est proche. Coupez-la quand elle ne sert pas.</dd>
 <dt>Et mes données ?</dt><dd>Les positions restent dans le téléphone. La carte utilise Internet : OpenStreetMap reçoit alors la zone que vous affichez. L'adresse cherchée dans les réglages passe par le service de recherche d'Android, en général celui de Google.</dd>
 </dl>

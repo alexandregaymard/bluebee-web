@@ -1,7 +1,8 @@
-package fr.bluebee.sonner;
+package io.github.alexandregaymard.mesbalises;
 
 import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -22,24 +23,35 @@ import java.io.IOException;
 import java.util.HashSet;
 import java.util.TreeSet;
 
-/** Carte des dernières positions. Seul écran qui utilise Internet, pour le fond de carte OpenStreetMap. */
+/**
+ * Carte des dernières positions de toutes les balises, ou d'une seule avec ses derniers arrêts.
+ * Seul écran qui utilise Internet, pour le fond de carte OpenStreetMap.
+ */
 public class MapActivity extends Activity {
     static final String ADDRESS = "adresse";
     /** Valeur d'ADDRESS qui centre la carte sur la maison. */
     static final String HOME = "maison";
+    /** Lien du bouton d'effacement de carte.html. */
+    private static final String CLEAR = "mesbalises:effacer";
     private static final String HOST = "appassets.androidplatform.net";
+
+    /** Dans l'ordre des formes de Logo. */
+    private static final String[] STATES = {"neutre", "pres", "maison", "loin"};
 
     private final Runnable refresh = this::refresh;
     private WebView web;
     private Locator locator;
     private Location here;
+    /** Balise affichée seule, avec ses arrêts, ou null. */
+    private String only;
     private String focus;
     private boolean loaded;
 
     @SuppressLint("SetJavaScriptEnabled") // Page embarquée : aucun script ne vient d'Internet.
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
-        focus = state == null ? getIntent().getStringExtra(ADDRESS) : null;
+        target(getIntent().getStringExtra(ADDRESS));
+        if (state != null) focus = null;
         locator = new Locator(this, l -> { here = l; refresh(); });
         web = new WebView(this);
         web.setBackgroundColor(getColor(R.color.fond));
@@ -47,7 +59,7 @@ public class MapActivity extends Activity {
         web.getSettings().setAllowFileAccess(false);
         web.getSettings().setAllowContentAccess(false);
         // OpenStreetMap demande que chaque application s'identifie.
-        web.getSettings().setUserAgentString("MesBalisesBluebee/" + BuildConfig.VERSION_NAME + " (application Android)");
+        web.getSettings().setUserAgentString("MesBalises/" + BuildConfig.VERSION_NAME + " (application Android)");
         web.setWebViewClient(new WebViewClient() {
             @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
                 Uri u = r.getUrl();
@@ -63,6 +75,10 @@ public class MapActivity extends Activity {
             }
 
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
+                if (CLEAR.equals(r.getUrl().toString())) {
+                    clearStops();
+                    return true;
+                }
                 try {
                     startActivity(new Intent(Intent.ACTION_VIEW, r.getUrl()));
                 } catch (ActivityNotFoundException e) {
@@ -82,8 +98,22 @@ public class MapActivity extends Activity {
 
     @Override protected void onNewIntent(Intent i) {
         super.onNewIntent(i);
-        focus = i.getStringExtra(ADDRESS);
+        setIntent(i);
+        target(i.getStringExtra(ADDRESS));
         refresh();
+    }
+
+    private void target(String address) {
+        focus = address;
+        only = HOME.equals(address) ? null : address;
+    }
+
+    private void clearStops() {
+        String address = only;
+        if (address == null) return;
+        new AlertDialog.Builder(this).setMessage("Effacer les arrêts enregistrés de cette balise ?")
+                .setPositiveButton("Effacer", (d, w) -> Positions.clearStops(this, address))
+                .setNegativeButton("Annuler", null).show();
     }
 
     @Override protected void onStart() {
@@ -113,12 +143,20 @@ public class MapActivity extends Activity {
         try {
             JSONArray all = new JSONArray();
             for (String a : new TreeSet<>(saved.getStringSet("adresses", new HashSet<>()))) {
+                if (only != null && !only.equals(a)) continue;
                 Positions.Place p = Positions.get(this, a);
                 JSONObject o = new JSONObject().put("id", a).put("nom", saved.getString("nom:" + a, "Balise"))
                         .put("couleur", Ui.COLORS[Ui.colorOf(saved, a)]);
                 if (p != null) {
                     o.put("lat", p.lat).put("lon", p.lon).put("rayon", p.accuracy).put("quand", Positions.describe(p))
-                            .put("ici", Positions.isHere(a));
+                            .put("etat", STATES[Positions.state(this, a)]);
+                }
+                if (only != null) {
+                    JSONArray stops = new JSONArray();
+                    for (Arrets.Arret s : Positions.stops(this, a).list) {
+                        stops.put(new JSONObject().put("lat", s.lat).put("lon", s.lon).put("quand", Positions.describe(s)));
+                    }
+                    o.put("arrets", stops);
                 }
                 all.put(o);
             }

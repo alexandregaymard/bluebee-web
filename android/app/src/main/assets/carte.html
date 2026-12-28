@@ -27,9 +27,12 @@ body{display:flex;flex-direction:column;font:16px Roboto,sans-serif;color:var(--
 .leaflet-container a{color:var(--primaire)}
 .leaflet-popup-content a{display:inline-block;padding:10px 0 2px;font-weight:700}
 .maison{box-sizing:border-box;padding:6px;border-radius:50%;background:#1f9d6b;border:2px solid #fff;box-shadow:0 2px 4px #0006}
-.repere svg{width:48px;height:48px;filter:drop-shadow(0 2px 3px #0008)}
+.numero{box-sizing:border-box;border-radius:50%;background:var(--primaire);color:var(--fond);border:2px solid var(--surface);font-weight:700;font-size:13px;line-height:22px;text-align:center}
+#liste .rang{flex:none;width:40px;text-align:center;font-weight:700;color:var(--primaire);margin:0}
+#liste .effacer{justify-content:center;background:none;color:var(--primaire);min-height:48px}
+#liste .note{padding:4px 14px}
+.repere svg{width:52px;height:52px;filter:drop-shadow(0 2px 3px #0008)}
 </style>
-<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="abeille" viewBox="35 197 800 800"><rect x="140" y="302" width="590" height="590" rx="90" transform="rotate(45 435 597)" fill="var(--b)" stroke="var(--l)" stroke-width="24"/><g fill="var(--a)"><path d="M465,592 C440,545 428,490 436,445 C443,408 505,398 530,441 C556,410 612,420 609,466 C604,510 520,555 465,592 Z"/><path d="M313,552 C345,542 382,555 386,592 C390,630 358,670 318,672 C285,672 270,645 275,612 C279,582 292,560 313,552 Z"/><path d="M380,586 L430,592 C418,635 398,668 366,693 C358,680 355,660 358,648 C380,634 394,612 396,588 Z"/><path d="M466,604 C486,612 504,626 519,642 C508,694 478,742 434,771 C412,760 392,744 378,726 C420,700 452,655 466,604 Z"/><path d="M540,672 C566,704 580,745 564,768 C548,790 500,788 465,779 C502,752 528,716 540,672 Z"/></g><path d="M311,550 C303,508 274,480 243,483 M307,553 C292,522 262,508 236,520" fill="none" stroke="var(--a)" stroke-width="12" stroke-linecap="round"/></symbol></svg>
 <div id="carte"></div>
 <div id="liste"></div>
 <script src="leaflet.js"></script>
@@ -39,16 +42,24 @@ carte.attributionControl.setPrefix(false);
 L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
   maxZoom: 19, attribution: '© <a href="https://www.openstreetmap.org/copyright">Contributeurs OpenStreetMap</a>'
 }).addTo(carte);
-const TEINTES = {bleue: ['#2a45c8', '#fff', '#fff'], blanche: ['#fff', '#35a8d6', '#c9d3ea'], noire: ['#1b1a1e', '#5cc3ea', '#5a6072']};
-function dessin(couleur) {
-  const [b, a, l] = TEINTES[couleur];
-  return `<svg style="--b:${b};--a:${a};--l:${l}" aria-hidden="true"><use href="#abeille"/></svg>`;
-}
-const icone = couleur => L.divIcon({className: 'repere', html: dessin(couleur), iconSize: [48, 48], iconAnchor: [24, 24], popupAnchor: [0, -20]});
+// Fond, abeille, contour. Même dessin que Logo.java.
+const TEINTES = {bleue: ['#2a45c8', '#fff', '#fff'], blanche: ['#fff', '#2391c0', '#8fa6cc'], noire: ['#1b1a1e', '#5cc3ea', '#7f8aa3']};
+const abeille = (a, b) => `<g fill="${a}" opacity=".6"><ellipse cx="-13" cy="-6" rx="12" ry="7" transform="rotate(28 -13 -6)"/><ellipse cx="13" cy="-6" rx="12" ry="7" transform="rotate(-28 13 -6)"/></g><circle cy="-14" r="6" fill="${a}"/><path d="M-3-19Q-5-25-10-25M3-19Q5-25 10-25" stroke="${a}" stroke-width="2" fill="none" stroke-linecap="round"/><path d="M0-9C10-9 11 6 0 20C-11 6-10-9 0-9Z" fill="${a}"/><path d="M-7.5-1H7.5M-6.5 6H6.5M-4 12.5H4" stroke="${b}" stroke-width="3"/>`;
+const rond = (b, a, l) => `<circle r="31" fill="${b}" stroke="${l}" stroke-width="3"/>${abeille(a, b)}`;
+const FORMES = {
+  neutre: (b, a, l) => `<g transform="scale(1.25)">${rond(b, a, l)}</g>`,
+  pres: (b, a, l) => rond(b, a, l) + '<path d="M-36-20A41 41 0 0 0-36 20M36-20A41 41 0 0 1 36 20" fill="none" stroke="#1f9d6b" stroke-width="4.5" stroke-linecap="round"/>',
+  maison: (b, a, l) => `<path d="M0-41L38-10V28Q38 35 31 35H-31Q-38 35-38 28V-10Z" fill="${b}" stroke="${l}" stroke-width="3" stroke-linejoin="round"/><g transform="translate(0 7)">${abeille(a, b)}</g>`,
+  loin: (b, a) => `<path d="M0 45C-10 30-32 16-32-8A32 32 0 0 1 32-8C32 16 10 30 0 45Z" fill="${b}" stroke="#e2703a" stroke-width="4" stroke-dasharray="7 5"/><g transform="translate(0 -6)" opacity=".75">${abeille(a, b)}</g><circle cx="27" cy="-31" r="11" fill="#e2703a"/><path d="M27-37V-30M27-25.2V-25" stroke="#fff" stroke-width="3.5" stroke-linecap="round"/>`
+};
+const MOTS = {neutre: '', pres: 'À portée · ', maison: 'À la maison · ', loin: 'Hors de portée · '};
+const dessin = (couleur, etat) => `<svg viewBox="-50 -50 100 100" aria-hidden="true">${FORMES[etat](...TEINTES[couleur])}</svg>`;
+const icone = (couleur, etat) => L.divIcon({className: 'repere', html: dessin(couleur, etat), iconSize: [52, 52], iconAnchor: [26, 26], popupAnchor: [0, -22]});
+const numero = n => L.divIcon({className: 'numero', html: String(n), iconSize: [26, 26], iconAnchor: [13, 13], popupAnchor: [0, -10]});
 const iconeMaison = L.divIcon({className: 'maison', iconSize: [36, 36], iconAnchor: [18, 18], popupAnchor: [0, -16],
   html: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4 4 11h2v8h4v-5h4v5h4v-8h2z" fill="#fff"/></svg>'});
 const reperes = new Map(), liste = document.getElementById('liste');
-let moi, chez, cadree = false, choisie = null;
+let moi, chez, cadree = false, choisie = null, arrets = [], trait;
 
 function element(nom, texte) {
   const e = document.createElement(nom);
@@ -60,22 +71,88 @@ function choisir(id) {
   const r = reperes.get(id);
   if (!r) return;
   choisie = id;
-  carte.setView(r.repere.getLatLng(), Math.max(carte.getZoom(), 17), {animate: false});
+  carte.setView(r.lieu, Math.max(carte.getZoom(), 17), {animate: false});
+  disposer();
   r.repere.openPopup();
+}
+
+// Écarte les repères qui se chevauchent à l'écran. Les cercles restent aux vrais emplacements.
+const ECART = 46;
+function disposer() {
+  const groupes = [];
+  for (const [id, r] of reperes) {
+    const p = carte.latLngToLayerPoint(r.lieu), g = groupes.find(g => g.p.distanceTo(p) < ECART);
+    if (g) g.r.push(r); else groupes.push({p, r: [r]});
+    r.repere.setZIndexOffset(id === choisie ? 2000 : 1000);
+  }
+  for (const g of groupes) g.r.forEach((r, i) => r.repere.setLatLng(g.r.length === 1 ? r.lieu
+    : carte.layerPointToLatLng(g.p.add([(i - (g.r.length - 1) / 2) * ECART, 0]))));
+  // Un arrêt au même endroit que la balise : son numéro passe dessous.
+  for (const a of arrets) {
+    const p = carte.latLngToLayerPoint(a.lieu), dessous = groupes.some(g => g.p.distanceTo(p) < 34);
+    a.repere.setLatLng(dessous ? carte.layerPointToLatLng(p.add([0, 38])) : a.lieu);
+  }
+}
+carte.on('zoomend', disposer);
+
+// Balise affichée seule : ses arrêts, du plus récent (1) au plus ancien.
+function montrerArrets(b) {
+  const ouvert = arrets.findIndex(a => a.repere.isPopupOpen());
+  for (const a of arrets) a.repere.remove();
+  if (trait) trait.remove();
+  arrets = [];
+  trait = null;
+  if (!b || !b.arrets) return;
+  if (!b.arrets.length) {
+    const note = element('span', 'Aucun arrêt enregistré. Un arrêt est noté après 5 minutes au même endroit, ou quand la balise n’est plus captée.');
+    note.className = 'note';
+    liste.append(note);
+    return;
+  }
+  b.arrets.forEach((a, i) => {
+    const lieu = L.latLng(a.lat, a.lon), bulle = document.createElement('div');
+    bulle.append(element('b', 'Arrêt ' + (i + 1)), element('div', a.quand), itineraire(a, b.nom + ', arrêt ' + (i + 1)));
+    const repere = L.marker(lieu, {icon: numero(i + 1), title: 'Arrêt ' + (i + 1), zIndexOffset: 500 - i}).bindPopup(bulle, {autoPan: i !== ouvert}).addTo(carte);
+    arrets.push({lieu, repere});
+    if (i === ouvert) repere.openPopup();
+    const bouton = element('button', ''), rang = element('span', i + 1), mots = element('div', '');
+    rang.className = 'rang';
+    mots.append(element('b', 'Arrêt ' + (i + 1)), element('span', a.quand));
+    bouton.append(rang, mots);
+    bouton.onclick = () => {
+      carte.setView(lieu, Math.max(carte.getZoom(), 16), {animate: false});
+      disposer();
+      repere.openPopup();
+    };
+    liste.append(bouton);
+  });
+  trait = L.polyline(arrets.map(a => a.lieu), {color: '#2a7fd0', weight: 2, dashArray: '4 6', interactive: false}).addTo(carte);
+  const effacer = element('button', 'Effacer les arrêts');
+  effacer.className = 'effacer';
+  effacer.onclick = () => { location.href = 'mesbalises:effacer'; };
+  liste.append(effacer);
+}
+
+function itineraire(lieu, nom) {
+  const lien = element('a', 'Itinéraire'), point = lieu.lat.toFixed(6) + ',' + lieu.lon.toFixed(6);
+  lien.href = 'geo:' + point + '?q=' + point + encodeURIComponent('(' + nom.replace(/[()]/g, '') + ')');
+  return lien;
 }
 
 // Appelée par l'application à chaque nouvelle position.
 function afficher(balises, position, cible, maison) {
+  const defile = liste.scrollTop;
+  if (cible) choisie = cible;
   liste.replaceChildren();
   const presentes = new Set();
   for (const b of balises) {
     const bouton = element('button', ''), connue = b.lat !== undefined;
     const mots = element('div', '');
-    mots.append(element('b', b.nom), element('span', connue ? (b.ici ? 'À portée · ' : 'Hors de portée · ') + 'Vue ' + b.quand : 'Position pas encore enregistrée'));
-    bouton.innerHTML = dessin(b.couleur);
+    mots.append(element('b', b.nom), element('span', connue ? MOTS[b.etat] + 'Vue ' + b.quand : 'Position pas encore enregistrée'));
+    bouton.innerHTML = dessin(b.couleur, b.etat || 'neutre');
     bouton.append(mots);
     bouton.disabled = !connue;
-    bouton.className = b.id === (cible || choisie) ? 'choisie' : '';
+    bouton.className = b.id === choisie ? 'choisie' : '';
     bouton.onclick = () => {
       for (const x of liste.children) x.className = '';
       bouton.className = 'choisie';
@@ -86,20 +163,21 @@ function afficher(balises, position, cible, maison) {
     presentes.add(b.id);
     let r = reperes.get(b.id);
     if (!r) {
-      r = {repere: L.marker([b.lat, b.lon], {icon: icone(b.couleur), title: b.nom}).addTo(carte),
+      r = {repere: L.marker([b.lat, b.lon], {icon: icone(b.couleur, b.etat), title: b.nom}).addTo(carte),
         cercle: L.circle([b.lat, b.lon], {radius: b.rayon, color: '#1b4fc4', weight: 1, fillOpacity: .12, interactive: false}).addTo(carte)};
       r.repere.bindPopup('');
       reperes.set(b.id, r);
     }
-    r.repere.setLatLng([b.lat, b.lon]);
+    r.lieu = L.latLng(b.lat, b.lon);
+    const forme = b.couleur + b.etat;
+    if (r.forme !== forme) { r.repere.setIcon(icone(b.couleur, b.etat)); r.forme = forme; }
     r.cercle.setLatLng([b.lat, b.lon]).setRadius(b.rayon);
-    const bulle = document.createElement('div'), lien = element('a', 'Itinéraire');
-    const point = b.lat.toFixed(6) + ',' + b.lon.toFixed(6);
-    lien.href = 'geo:' + point + '?q=' + point + encodeURIComponent('(' + b.nom.replace(/[()]/g, '') + ')');
-    bulle.append(element('b', b.nom), element('div', 'Vue ' + b.quand), lien);
+    const bulle = document.createElement('div');
+    bulle.append(element('b', b.nom), element('div', MOTS[b.etat] + 'Vue ' + b.quand), itineraire(b, b.nom));
     r.repere.setPopupContent(bulle);
   }
   for (const [id, r] of reperes) if (!presentes.has(id)) { r.repere.remove(); r.cercle.remove(); reperes.delete(id); }
+  montrerArrets(balises.length === 1 ? balises[0] : null);
   if (!balises.length) liste.append(element('span', 'Aucune balise enregistrée. Lancez d’abord une recherche.'));
   if (chez) { chez.repere.remove(); chez.zone.remove(); chez = null; }
   if (maison) {
@@ -117,11 +195,13 @@ function afficher(balises, position, cible, maison) {
   else if (cible && reperes.has(cible)) { cadree = true; choisir(cible); }
   else if (!cadree && reperes.size) {
     cadree = true;
-    carte.fitBounds(L.latLngBounds([...reperes.values()].map(r => r.repere.getLatLng())), {maxZoom: 17, padding: [50, 50], animate: false});
+    carte.fitBounds(L.latLngBounds([...reperes.values()].map(r => r.lieu)), {maxZoom: 17, padding: [50, 50], animate: false});
   } else if (!cadree && position) {
     cadree = true;
     carte.setView([position.lat, position.lon], 15);
   }
+  disposer();
+  liste.scrollTop = defile;
 }
 </script>
 </html>
