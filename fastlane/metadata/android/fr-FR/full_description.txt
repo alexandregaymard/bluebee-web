@@ -1,0 +1,10 @@
+Mes balises redonne vie aux balises Bluetooth anti-perte Bluebee (X6 Innovations, 2014-2015), dont l'application d'origine n'existe plus. Projet indépendant, sans lien avec la marque.
+
+* Faire sonner une balise à portée de Bluetooth.
+* Voir sur une carte la dernière position connue de chaque balise et ses 10 derniers arrêts.
+* Recevoir une notification quand une balise n'est plus captée, sauf à la maison.
+* Être prévenu quand la batterie d'une balise est faible.
+
+La balise n'a pas de GPS : la position affichée est celle du téléphone au moment où il l'a captée.
+
+Pas de compte, pas de publicité, pas de mesure d'audience. Les positions restent dans le téléphone. Internet ne sert qu'au fond de carte OpenStreetMap et à la recherche de l'adresse de la maison, qui passe par le service d'Android.

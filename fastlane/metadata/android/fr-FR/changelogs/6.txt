@@ -1,0 +1,5 @@
+* Un logo par situation : à proximité, à la maison, hors de portée.
+* « Localiser » montre les 10 derniers arrêts de la balise.
+* La surveillance reprend après un redémarrage, d'elle-même ou sur une notification.
+* Moins de relevés de position quand le téléphone ne bouge pas.
+* Bouton « Quitter », journal daté et effaçable.
