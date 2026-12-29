@@ -58,6 +58,17 @@ adb logcat -d > "$out/logcat.txt"
 adb shell pidof $app
 absent "FATAL EXCEPTION" "$out/logcat.txt"
 
+# Peu après le démarrage, les services Google de l'émulateur se relancent pour se mettre à jour. Si cela tombe
+# pendant l'essai, Android tout entier peut se bloquer : on attend qu'ils soient stables depuis une minute.
+stable=0 avant=
+for i in $(seq 24); do
+  gms=$(adb shell pidof com.google.android.gms.persistent || true)
+  if [ -n "$gms" ] && [ "$gms" = "$avant" ]; then stable=$((stable+1)); else stable=0; fi
+  avant=$gms
+  [ $stable -ge 6 ] && break
+  sleep 10
+done
+
 # Surveillance, position, carte et alerte, avec trois balises simulées à trois endroits.
 photo() { adb exec-out screencap -p > "$out/$1.png"; }
 essai() { adb shell am broadcast -n $app/.Essai "$@"; }
