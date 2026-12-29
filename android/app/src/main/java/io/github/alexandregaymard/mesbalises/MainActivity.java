@@ -253,8 +253,8 @@ public class MainActivity extends Activity implements Beacon.Listener {
             int state = Positions.state(this, b.address);
             pictures.get(b.address).setImageDrawable(new Logo(Ui.colorOf(saved, b.address), state));
             states.get(b.address).setText((b.connecting ? "Connexion…" : b.ready ? "Connectée"
-                    : state == Logo.NEAR ? "À portée" : Ecoute.starting() ? "Recherche…"
-                    : state == Logo.HOME ? "À la maison" : "Hors de portée")
+                    : state == Logo.NEAR ? "À portée"
+                    : (state == Logo.HOME ? "À la maison" : "Hors de portée") + (Ecoute.starting() ? " · vérification…" : ""))
                     + (battery < 0 ? "" : " · Batterie " + battery + " %" + Batterie.age(this, b.address)));
             if (Batterie.low(this, b.address)) states.get(b.address).append(", à recharger");
         }

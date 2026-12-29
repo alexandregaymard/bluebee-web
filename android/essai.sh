@@ -113,6 +113,8 @@ adb shell input keyevent KEYCODE_HOME
 adb shell input keyevent KEYCODE_SLEEP
 sleep 110
 adb logcat -b events -d | grep notification_ > "$out/evenements.txt"
+adb logcat -d > "$out/logcat.txt"
+test "$(grep -c "Alerte envoyée" "$out/logcat.txt")" -ge 3
 adb shell dumpsys notification --noredact > "$out/notifications.txt"
 adb shell input keyevent KEYCODE_WAKEUP
 adb shell wm dismiss-keyguard
@@ -215,6 +217,11 @@ adb shell am start -W -n $app/.MainActivity
 sleep 1
 adb shell input keyevent KEYCODE_BACK; sleep 1 # Quitte les réglages s'ils sont restés ouverts.
 ouvrir
+# Dès le retour, la dernière forme connue reste affichée pendant la vérification.
+adb shell uiautomator dump /sdcard/ui.xml >/dev/null
+adb shell cat /sdcard/ui.xml > "$out/verification.xml"
+photo verification
+grep -q 'text="À la maison · vérification…' "$out/verification.xml"
 sleep 20
 photo maison-liste
 adb shell uiautomator dump /sdcard/ui.xml >/dev/null

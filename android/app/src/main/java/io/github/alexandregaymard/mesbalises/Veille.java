@@ -312,7 +312,10 @@ public class Veille extends Service {
         Journal.add(name(address) + " : plus de signal");
         Positions.left(this, address);
         Positions.changed();
-        if (!alerts(this, address)) return;
+        if (!alerts(this, address)) {
+            Journal.add("Pas d'alerte : désactivée pour cette balise.");
+            return;
+        }
         if (Positions.atHome(this, address)) {
             Journal.add("Pas d'alerte : dernière position à la maison.");
             return;
@@ -329,6 +332,9 @@ public class Veille extends Service {
                 .setContentIntent(PendingIntent.getActivity(this, address.hashCode(), map,
                         PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT))
                 .build());
+        boolean blocked = !notifications.areNotificationsEnabled()
+                || notifications.getNotificationChannel(ALERT).getImportance() == NotificationManager.IMPORTANCE_NONE;
+        Journal.add(blocked ? "Alerte bloquée par les réglages d'Android." : "Alerte envoyée.");
     }
 
     private String name(String address) { return saved.getString("nom:" + address, "Balise"); }

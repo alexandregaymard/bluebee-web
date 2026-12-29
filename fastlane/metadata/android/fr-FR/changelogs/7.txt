@@ -1,0 +1,2 @@
+* Le logo garde la dernière situation connue quand vous revenez dans l'application.
+* Le journal indique si l'alerte d'éloignement a été envoyée.

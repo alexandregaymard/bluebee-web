@@ -202,7 +202,7 @@ class Positions {
     /** Forme du logo de la balise. « À proximité » l'emporte sur « à la maison ». */
     static int state(Context c, String address) {
         if (isHere(address)) return Logo.NEAR;
-        if (Ecoute.starting() || get(c, address) == null) return Logo.NEUTRAL;
+        if (get(c, address) == null) return Logo.NEUTRAL;
         return atHome(c, address) ? Logo.HOME : Logo.AWAY;
     }
 
