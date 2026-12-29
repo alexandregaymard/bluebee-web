@@ -17,7 +17,17 @@ Application Android qui redonne vie aux balises Bluetooth anti-perte Bluebee (X6
 
 ## Installer
 
-Téléchargez le dernier fichier `.apk` de la [branche telechargement](https://github.com/alexandregaymard/bluebee-web/tree/telechargement). Android 8 ou plus récent.
+Android 8 ou plus récent.
+
+**Avec F-Droid, pour recevoir les mises à jour**
+
+1. Installez [F-Droid](https://f-droid.org/fr/).
+2. Sur le téléphone, ouvrez [ce lien](https://fdroid.link/#https://raw.githubusercontent.com/alexandregaymard/bluebee-web/fdroid/repo?fingerprint=DAC878638AB33DB0BDB9885CF82725C56CE2A1E78993EAB6731B0B8C72639C77), ou scannez le code ci-dessous, puis ajoutez le dépôt.
+3. Dans F-Droid, cherchez « Mes balises » et installez-la.
+
+<img src="https://raw.githubusercontent.com/alexandregaymard/bluebee-web/fdroid/qr.png" width="200" alt="QR code du dépôt F-Droid">
+
+**Sans F-Droid** : téléchargez le dernier fichier `.apk` de la [branche telechargement](https://github.com/alexandregaymard/bluebee-web/tree/telechargement). Les mises à jour se font alors à la main.
 
 ## Vie privée
 
