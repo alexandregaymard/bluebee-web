@@ -1,0 +1,2 @@
+* The icon keeps the last known state of a tag when you come back to the app.
+* The log shows whether the out-of-range alert was sent.

@@ -1,0 +1,10 @@
+Mes balises brings Bluebee anti-loss Bluetooth tags (X6 Innovations, 2014-2015) back to life now that their original app is gone. This is an independent project, not affiliated with the brand. The interface is in French only.
+
+* Ring a tag within Bluetooth range.
+* See the last known position of each tag on a map, along with its last 10 stops.
+* Get a notification when a tag is no longer detected, except at home.
+* Get a warning when a tag's battery is low.
+
+The tags have no GPS: the position shown is that of the phone when it last detected the tag.
+
+No account, no ads, no analytics. Positions stay on the phone. The Internet is only used for the OpenStreetMap background map and to look up your home address, which goes through Android's own geocoding service.
